@@ -1,0 +1,26 @@
+diff --git a/node_modules/zudoku/src/lib/authentication/providers/clerk.tsx b/node_modules/zudoku/src/lib/authentication/providers/clerk.tsx
+--- a/node_modules/zudoku/src/lib/authentication/providers/clerk.tsx
++++ b/node_modules/zudoku/src/lib/authentication/providers/clerk.tsx
+@@ -1,3 +1,4 @@
++import { ui } from "@clerk/ui";
+ import type { ZudokuPlugin } from "zudoku/plugins";
+ import type { ClerkAuthenticationConfig } from "../../../config/config.js";
+ import type {
+@@ -38,7 +39,7 @@
+ 
+ type Clerk = {
+   session: ClerkSession | null | undefined;
+-  load: () => Promise<void>;
++  load: (options: { ui: typeof ui }) => Promise<void>;
+   signOut: (opts: { redirectUrl: string }) => Promise<void>;
+   redirectToSignIn: (opts: ClerkRedirectOptions) => Promise<void>;
+   redirectToSignUp: (opts: ClerkRedirectOptions) => Promise<void>;
+@@ -80,7 +81,7 @@
+     if (!clerk) {
+       throw new Error("Clerk script loaded but window.Clerk is not available");
+     }
+-    await clerk.load();
++    await clerk.load({ ui });
+     return clerk;
+   });
+ 
