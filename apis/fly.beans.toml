@@ -14,9 +14,10 @@ primary_region = 'iad'
     SERVICE = 'beans'
 
 [env]
+  RESPONSE_CACHE_ENABLED = 'true'
+  RESPONSE_CACHE_TTL = '2h'
   EMBEDDER_BASE_URL = 'http://cafecito-embedder-api.flycast'
   EMBEDDER_MODEL = 'F2LLM-v2-80M'
-  MAX_CONCURRENT_REQUESTS = '512'
 
 [http_service]
   internal_port = 8080
@@ -28,4 +29,4 @@ primary_region = 'iad'
 
 [[vm]]
   size = 'shared-cpu-2x'
-  memory = '1gb'
+  memory = '512mb'

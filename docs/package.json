@@ -13,10 +13,11 @@
     "@clerk/react": "^6.12.4",
     "@clerk/ui": "^1.25.4",
     "@mdx-js/react": "3.0.1",
+    "patch-package": "8.0.1",
     "react": "^19",
     "react-dom": "^19",
     "slugify": "^1.6.6",
-    "zudoku": "^0.82.3"
+    "zudoku": "0.82.3"
   },
   "devDependencies": {
     "@types/node": "^22",
