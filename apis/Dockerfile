@@ -24,12 +24,13 @@ RUN --mount=type=cache,id=go-build,target=/root/.cache/go-build \
 
 FROM golang:1.26-alpine
 
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates && \
+    mkdir -p /data/analytics
 
 COPY --from=api-builder /out/api /app/api
 
+ENV ANALYTICS_JOURNAL_LOCAL_DIR='/data/analytics'
 ENV PORT=8080
-ENV EMBEDDER_MODEL=F2LLM-v2-80M
 ENV GIN_MODE=release
 
 EXPOSE 8080

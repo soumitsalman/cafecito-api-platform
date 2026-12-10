@@ -24,9 +24,9 @@ import (
 const (
 	ROUTE_HEALTH        = "/health"
 	ROUTE_DOCS          = "/docs/index.html"
-	ROUTE_SEARCH        = "/articles/search"
+	ROUTE_SEARCH        = "/search"
 	ROUTE_LATEST        = "/articles/latest"
-	ROUTE_TRENDING      = "/articles/trending"
+	ROUTE_TRENDING      = "/news/trending"
 	ROUTE_HEADLINES     = "/news/top-headlines"
 	ROUTE_NEWS_LATEST   = "/news/latest"
 	ROUTE_NEWS_TRENDING = "/news/trending"
@@ -45,7 +45,7 @@ func newTestHTTPServer(t *testing.T) *httptest.Server {
 	db := setupTestDB()
 	embedder := setupTestEmbedder()
 	gin.SetMode(gin.TestMode)
-	engine := router.NewRouter(db, embedder, nil)
+	engine := router.NewRouter(db, embedder, nil, testSearchEngine(nil, nil))
 	srv := httptest.NewServer(engine)
 	t.Cleanup(func() {
 		srv.Close()
@@ -260,7 +260,9 @@ func assertExpectedSource(t *testing.T, source map[string]any) {
 	assert.NotEmpty(t, source["domain"])
 	assert.NotEmpty(t, source["url"])
 	assert.NotContains(t, source, "base_url")
-	for _, field := range []string{"name", "description", "favicon_url", "rss_feed_url"} {
+	assert.NotContains(t, source, "favicon_url")
+	assert.NotContains(t, source, "rss_feed_url")
+	for _, field := range []string{"name", "description", "favicon", "rssfeed"} {
 		assertOptionalStringField(t, source, field)
 	}
 }
@@ -277,14 +279,17 @@ func assertExpectedArticle(t *testing.T, item map[string]any) {
 	content_type, ok := item["content_type"].(string)
 	require.True(t, ok, "article has invalid content_type")
 	assert.Contains(t, []string{
-		"blog", "contract", "earnings_report", "enforcement_action", "financial_report",
-		"lawsuit", "news", "official_statement", "podcast", "post", "press_release",
-		"research_paper", "site", "technical_documentation", "whitepaper",
+		"blog", "budget_document", "contract", "court_opinion", "earnings_report", "enacted_law",
+		"enforcement_action", "financial_report", "government_report", "hearing", "job", "lawsuit",
+		"legislative_bill", "legislative_proposal", "legislative_record", "news", "official_statement",
+		"podcast", "post", "press_release", "procurement_notice", "regulation", "research_paper",
+		"rulemaking_notice", "sec_filing", "site", "technical_documentation", "whitepaper",
 	}, content_type)
 	assert.NotEmpty(t, item["title"])
 	assert.Contains(t, item, "summary")
 	assert.Contains(t, item, "author")
-	assert.Contains(t, item, "image_url")
+	assert.Contains(t, item, "image")
+	assert.NotContains(t, item, "image_url")
 	assertOptionalUUIDField(t, item, "story_id")
 	assertOptionalSourceObject(t, item)
 
@@ -324,6 +329,8 @@ func assertExpectedTrend(t *testing.T, item map[string]any) {
 
 func assertExpectedStory(t *testing.T, story map[string]any) {
 	t.Helper()
+	assert.NotContains(t, story, "image_url")
+	assertOptionalStringField(t, story, "image")
 	story_id, ok := story["id"].(string)
 	require.True(t, ok, "story is missing string id")
 	_, err := uuid.Parse(story_id)
@@ -369,7 +376,7 @@ func assertExpectedStoryPreview(t *testing.T, preview map[string]any) {
 	_, err = time.Parse(time.RFC3339Nano, published_at)
 	require.NoError(t, err, "invalid story preview published_at: %q", published_at)
 	assertOptionalSourceObject(t, preview)
-	for _, field := range []string{"content_type", "summary", "content", "author", "image_url", "story_id", "categories", "regions", "entities", "sentiments", "tags", "trend", "links"} {
+	for _, field := range []string{"content_type", "summary", "content", "author", "image", "story_id", "categories", "regions", "entities", "sentiments", "tags", "trend", "links"} {
 		assert.NotContains(t, preview, field)
 	}
 }
@@ -413,8 +420,8 @@ func firstArticleID(t *testing.T, base string) string {
 	t.Helper()
 	params := url.Values{}
 	params.Set("limit", "20")
-	params.Set("from", testSearchFrom().Format("2006-01-02"))
-	status, body := routerGET(t, base, ROUTE_SEARCH, params)
+
+	status, body := routerGET(t, base, ROUTE_NEWS_LATEST, params)
 	requireStatus(t, http.StatusOK, status, body)
 	items := parseCollection(t, body).Data
 	require.NotEmpty(t, items)
@@ -569,143 +576,6 @@ func TestRouterSourceNotFound(t *testing.T) {
 	assertExpectedAPIError(t, body, shared.API_ERROR_NOT_FOUND)
 }
 
-func TestRouterSearchArticlesUnfiltered(t *testing.T) {
-	srv := newTestHTTPServer(t)
-	params := url.Values{}
-	params.Set("limit", "5")
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-	printResponse(t, "SEARCH_UNFILTERED", body)
-	requireStatus(t, http.StatusOK, status, body)
-	assertMetaAsOf(t, body)
-	items := assertExpectedPagination(t, body, 5)
-	require.NotEmpty(t, items)
-	for _, item := range items {
-		assertExpectedArticle(t, item)
-		assert.NotContains(t, item, "content")
-	}
-}
-
-func TestRouterSearchArticlesByCategories(t *testing.T) {
-	srv := newTestHTTPServer(t)
-	params := url.Values{}
-	addArticleFilters(params)
-	params.Set("from", testSearchFrom().Format("2006-01-02"))
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-	printResponse(t, "SEARCH_BY_CATEGORIES", body)
-	requireStatus(t, http.StatusOK, status, body)
-	assertMetaAsOf(t, body)
-	items := assertExpectedPagination(t, body, 5)
-	require.NotEmpty(t, items)
-	for _, item := range items {
-		assertExpectedArticle(t, item)
-	}
-}
-
-func TestRouterSearchArticlesByExactIDsAndURLs(t *testing.T) {
-	srv := newTestHTTPServer(t)
-	article_id := firstArticleID(t, srv.URL)
-
-	params := url.Values{}
-	params.Set("ids", article_id)
-	params.Set("limit", "5")
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-	printResponse(t, "SEARCH_BY_IDS", body)
-	requireStatus(t, http.StatusOK, status, body)
-	assertMetaAsOf(t, body)
-	items := assertExpectedPagination(t, body, 5)
-	require.NotEmpty(t, items)
-	assert.Equal(t, article_id, items[0]["id"])
-
-	params = url.Values{}
-	params.Set("urls", test_article_urls[0])
-	params.Set("limit", "5")
-	status, body = routerGET(t, srv.URL, ROUTE_SEARCH, params)
-	printResponse(t, "SEARCH_BY_URLS", body)
-	requireStatus(t, http.StatusOK, status, body)
-	assertMetaAsOf(t, body)
-	items = assertExpectedPagination(t, body, 5)
-	for _, item := range items {
-		assert.Equal(t, test_article_urls[0], item["url"])
-	}
-}
-
-func TestRouterSearchArticlesFilters(t *testing.T) {
-	srv := newTestHTTPServer(t)
-	params := url.Values{}
-	params.Set("content_type", "news")
-	params.Set("authors", test_authors[0])
-	params.Set("regions", test_regions[2])
-	params.Set("entities", test_entities[0])
-	params.Set("sentiments", test_sentiments[0])
-	params.Set("tags", test_tags[0])
-	params.Set("from", testSearchFrom().Format("2006-01-02"))
-	params.Set("to", testSearchTo().Format("2006-01-02"))
-	params.Set("limit", "5")
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-	printResponse(t, "SEARCH_FILTERS", body)
-	requireStatus(t, http.StatusOK, status, body)
-	assertMetaAsOf(t, body)
-	items := assertExpectedPagination(t, body, 5)
-	for _, item := range items {
-		assertExpectedArticle(t, item)
-		assert.Equal(t, "news", item["content_type"])
-	}
-}
-
-func TestRouterSearchArticlesByLanguages(t *testing.T) {
-	srv := newTestHTTPServer(t)
-
-	t.Run("without_languages", func(t *testing.T) {
-		params := url.Values{}
-		params.Set("from", testSearchFrom().Format("2006-01-02"))
-		params.Set("limit", "5")
-		status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-		printResponse(t, "SEARCH_WITHOUT_LANGUAGES", body)
-		requireStatus(t, http.StatusOK, status, body)
-		items := assertExpectedPagination(t, body, 5)
-		require.NotEmpty(t, items)
-		for _, item := range items {
-			assertExpectedArticle(t, item)
-		}
-	})
-
-	t.Run("es_only", func(t *testing.T) {
-		params := url.Values{}
-		params.Set("languages", test_languages[1])
-		params.Set("from", testSearchFrom().Format("2006-01-02"))
-		params.Set("limit", "5")
-		status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-		printResponse(t, "SEARCH_LANGUAGES_ES", body)
-		requireStatus(t, http.StatusOK, status, body)
-		items := assertExpectedPagination(t, body, 5)
-		require.NotEmpty(t, items)
-		for _, item := range items {
-			assertExpectedArticle(t, item)
-			lang, _ := item["language"].(string)
-			assert.True(t, strings.HasPrefix(lang, test_languages[1]), "language %q should start with %q", lang, test_languages[1])
-		}
-	})
-
-	t.Run("en_es_csv", func(t *testing.T) {
-		params := url.Values{}
-		params.Set("languages", test_languages[0]+","+test_languages[1])
-		params.Set("from", testSearchFrom().Format("2006-01-02"))
-		params.Set("limit", "5")
-		status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-		printResponse(t, "SEARCH_LANGUAGES_EN_ES", body)
-		requireStatus(t, http.StatusOK, status, body)
-		items := assertExpectedPagination(t, body, 5)
-		require.NotEmpty(t, items)
-		for _, item := range items {
-			assertExpectedArticle(t, item)
-			lang, _ := item["language"].(string)
-			assert.True(t,
-				strings.HasPrefix(lang, test_languages[0]) || strings.HasPrefix(lang, test_languages[1]),
-				"language %q should start with en or es", lang)
-		}
-	})
-}
-
 func TestRouterFeedsAcceptLanguages(t *testing.T) {
 	srv := newTestHTTPServer(t)
 	for _, path := range []string{ROUTE_LATEST, ROUTE_TRENDING, ROUTE_HEADLINES, ROUTE_NEWS_LATEST, ROUTE_NEWS_TRENDING} {
@@ -726,27 +596,9 @@ func TestRouterFeedsAcceptLanguages(t *testing.T) {
 	}
 }
 
-func TestRouterVectorSearchArticles(t *testing.T) {
-	srv := newTestHTTPServer(t)
-	params := url.Values{}
-	params.Set("q", TEST_VECTOR_QUERY)
-	params.Set("score_threshold", "0.6")
-	params.Set("limit", "5")
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-	printResponse(t, "VECTOR_SEARCH", body)
-	skipIfEmbedderUnavailable(t, status, body)
-	requireStatus(t, http.StatusOK, status, body)
-	assertMetaAsOf(t, body)
-	items := assertExpectedPagination(t, body, 5)
-	require.NotEmpty(t, items)
-	for _, item := range items {
-		assertExpectedArticle(t, item)
-	}
-}
-
 func TestRouterScoreThresholdRequiresQ(t *testing.T) {
 	srv := newTestHTTPServer(t)
-	for _, path := range []string{ROUTE_SEARCH, ROUTE_LATEST, ROUTE_HEADLINES, ROUTE_NEWS_LATEST, ROUTE_NEWS_TRENDING, ROUTE_TRENDING, ROUTE_STORIES} {
+	for _, path := range []string{ROUTE_LATEST, ROUTE_HEADLINES, ROUTE_NEWS_LATEST, ROUTE_NEWS_TRENDING, ROUTE_TRENDING, ROUTE_STORIES} {
 		t.Run(path, func(t *testing.T) {
 			params := url.Values{}
 			params.Set("score_threshold", "0.6")
@@ -761,7 +613,7 @@ func TestRouterScoreThresholdRequiresQ(t *testing.T) {
 
 func TestRouterQueryMayOmitScoreThreshold(t *testing.T) {
 	srv := newTestHTTPServer(t)
-	for _, path := range []string{ROUTE_SEARCH, ROUTE_LATEST, ROUTE_HEADLINES, ROUTE_NEWS_LATEST, ROUTE_NEWS_TRENDING, ROUTE_TRENDING, ROUTE_STORIES} {
+	for _, path := range []string{ROUTE_LATEST, ROUTE_HEADLINES, ROUTE_NEWS_LATEST, ROUTE_NEWS_TRENDING, ROUTE_TRENDING, ROUTE_STORIES} {
 		t.Run(path, func(t *testing.T) {
 			params := url.Values{}
 			params.Set("q", TEST_VECTOR_QUERY)
@@ -775,7 +627,7 @@ func TestRouterQueryMayOmitScoreThreshold(t *testing.T) {
 
 func TestRouterRejectsRFC3339DateParams(t *testing.T) {
 	srv := newTestHTTPServer(t)
-	params := url.Values{}
+	params := url.Values{"q": {"technology"}}
 	params.Set("from", "2026-02-01T00:00:00Z")
 	params.Set("to", "2026-02-02T00:00:00Z")
 	params.Set("limit", "5")
@@ -915,38 +767,39 @@ func TestRouterFeedsRejectDisallowedDateBounds(t *testing.T) {
 	}
 }
 
-func TestRouterNewsFeedsRejectContentType(t *testing.T) {
+func TestRouterNewsFeedsForceNewsContentType(t *testing.T) {
 	srv := newTestHTTPServer(t)
 	for _, path := range []string{ROUTE_HEADLINES, ROUTE_NEWS_LATEST, ROUTE_NEWS_TRENDING} {
 		t.Run(path, func(t *testing.T) {
 			params := url.Values{}
-			params.Set("content_type", "news")
+			params.Set("content_type", "blog")
 			params.Set("limit", "5")
 			status, body := routerGET(t, srv.URL, path, params)
 			printResponse(t, path+"_CONTENT_TYPE", body)
-			requireStatus(t, http.StatusBadRequest, status, body)
-			assertExpectedAPIError(t, body, shared.API_ERROR_INVALID_REQUEST)
+			requireStatus(t, http.StatusOK, status, body)
+			for _, item := range parseCollection(t, body).Data {
+				require.Equal(t, "news", item["content_type"])
+			}
 		})
 	}
 }
 
-func TestRouterSearchRejectsUnsupportedParameters(t *testing.T) {
+func TestRouterSearchIgnoresUnsupportedParameters(t *testing.T) {
 	srv := newTestHTTPServer(t)
 	for key, value := range map[string]string{
-		"content_type": "post",
+		"content_type": "beans",
 		"offset":       "5",
 		"page":         "2",
 		"sort":         "published_at",
-		"language":     "en",
+		"languages":    "en",
 	} {
 		t.Run(key, func(t *testing.T) {
-			params := url.Values{}
+			params := url.Values{"q": {"technology"}}
 			params.Set(key, value)
 			params.Set("limit", "5")
 			status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-			printResponse(t, "SEARCH_UNSUPPORTED_"+key, body)
-			requireStatus(t, http.StatusBadRequest, status, body)
-			assertExpectedAPIError(t, body, shared.API_ERROR_INVALID_REQUEST)
+			printResponse(t, "SEARCH_IGNORED_"+key, body)
+			requireStatus(t, http.StatusOK, status, body)
 		})
 	}
 }
@@ -1105,7 +958,7 @@ func TestRouterBackendAPIKey(t *testing.T) {
 	db := setupTestDB()
 	embedder := setupTestEmbedder()
 	gin.SetMode(gin.TestMode)
-	engine := router.NewRouter(db, embedder, map[string]string{"X-API-KEY": "test-token"})
+	engine := router.NewRouter(db, embedder, map[string]string{"X-API-KEY": "test-token"}, testSearchEngine(nil, nil))
 	srv := httptest.NewServer(engine)
 	t.Cleanup(func() {
 		srv.Close()
@@ -1116,11 +969,11 @@ func TestRouterBackendAPIKey(t *testing.T) {
 	status, body := routerGET(t, srv.URL, ROUTE_HEALTH, nil)
 	requireStatus(t, http.StatusOK, status, body)
 
-	status, body = routerGET(t, srv.URL, ROUTE_SEARCH, url.Values{"limit": {"1"}})
+	status, body = routerGET(t, srv.URL, ROUTE_SEARCH, url.Values{"q": {"technology"}, "limit": {"1"}})
 	requireStatus(t, http.StatusUnauthorized, status, body)
 	assertExpectedAPIError(t, body, shared.API_ERROR_UNAUTHORIZED)
 
-	req, err := http.NewRequest(http.MethodGet, routerURL(srv.URL, ROUTE_SEARCH, url.Values{"limit": {"1"}}), nil)
+	req, err := http.NewRequest(http.MethodGet, routerURL(srv.URL, ROUTE_SEARCH, url.Values{"q": {"technology"}, "limit": {"1"}}), nil)
 	require.NoError(t, err)
 	req.Header.Set("X-API-KEY", "test-token")
 	resp, err := http.DefaultClient.Do(req)
@@ -1132,24 +985,17 @@ func TestRouterBackendAPIKey(t *testing.T) {
 	assertMetaAsOf(t, body)
 }
 
-func TestRouterPostContentTypeIsResponseOnly(t *testing.T) {
+func TestRouterPostFeedUnsupported(t *testing.T) {
 	srv := newTestHTTPServer(t)
-	params := url.Values{}
-	params.Set("ids", fixturePostID.String())
-	params.Set("limit", "5")
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
-	requireStatus(t, http.StatusOK, status, body)
-	items := assertExpectedPagination(t, body, 5)
-	require.NotEmpty(t, items)
-	assert.Equal(t, "post", items[0]["content_type"])
+	status, body := routerGET(t, srv.URL, "/post/latest", nil)
+	requireStatus(t, http.StatusNotFound, status, body)
 }
 
 func TestRouterCursorPagination(t *testing.T) {
 	srv := newTestHTTPServer(t)
 	params := url.Values{}
 	params.Set("limit", "5")
-	params.Set("from", time.Now().UTC().AddDate(0, 0, -30).Format("2006-01-02"))
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
+	status, body := routerGET(t, srv.URL, ROUTE_NEWS_LATEST, params)
 	requireStatus(t, http.StatusOK, status, body)
 	first := assertExpectedPagination(t, body, 5)
 	require.NotEmpty(t, first)
@@ -1160,7 +1006,7 @@ func TestRouterCursorPagination(t *testing.T) {
 	}
 
 	params.Set("cursor", cursor)
-	status, body = routerGET(t, srv.URL, ROUTE_SEARCH, params)
+	status, body = routerGET(t, srv.URL, ROUTE_NEWS_LATEST, params)
 	requireStatus(t, http.StatusOK, status, body)
 	second := assertExpectedPagination(t, body, 5)
 	require.NotEmpty(t, second)
@@ -1171,7 +1017,7 @@ func TestRouterInvalidCursor(t *testing.T) {
 	srv := newTestHTTPServer(t)
 	params := url.Values{}
 	params.Set("cursor", "not-a-valid-cursor")
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
+	status, body := routerGET(t, srv.URL, ROUTE_NEWS_LATEST, params)
 	printResponse(t, "INVALID_CURSOR", body)
 	requireStatus(t, http.StatusBadRequest, status, body)
 	assertExpectedAPIError(t, body, shared.API_ERROR_INVALID_REQUEST)
@@ -1179,7 +1025,7 @@ func TestRouterInvalidCursor(t *testing.T) {
 
 func TestRouterDefaultPagination(t *testing.T) {
 	srv := newTestHTTPServer(t)
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, nil)
+	status, body := routerGET(t, srv.URL, ROUTE_NEWS_LATEST, nil)
 	requireStatus(t, http.StatusOK, status, body)
 	assertMetaAsOf(t, body)
 	items := assertExpectedPagination(t, body, 20)
@@ -1189,7 +1035,7 @@ func TestRouterDefaultPagination(t *testing.T) {
 
 func TestRouterEmptyCollection(t *testing.T) {
 	srv := newTestHTTPServer(t)
-	params := url.Values{}
+	params := url.Values{"q": {"technology"}}
 	params.Set("from", "2000-01-01")
 	params.Set("to", "2000-01-02")
 	params.Set("limit", "5")
@@ -1206,9 +1052,8 @@ func TestRouterFullContentProjection(t *testing.T) {
 	srv := newTestHTTPServer(t)
 	params := url.Values{}
 	params.Set("limit", "5")
-	params.Set("from", testSearchFrom().Format("2006-01-02"))
 
-	status, body := routerGET(t, srv.URL, ROUTE_SEARCH, params)
+	status, body := routerGET(t, srv.URL, ROUTE_NEWS_LATEST, params)
 	printResponse(t, "WITHOUT_FULL_CONTENT", body)
 	requireStatus(t, http.StatusOK, status, body)
 	assertMetaAsOf(t, body)
@@ -1217,7 +1062,7 @@ func TestRouterFullContentProjection(t *testing.T) {
 	assert.NotContains(t, without_content[0], "content")
 
 	params.Set("full_content", "true")
-	status, body = routerGET(t, srv.URL, ROUTE_SEARCH, params)
+	status, body = routerGET(t, srv.URL, ROUTE_NEWS_LATEST, params)
 	printResponse(t, "FULL_CONTENT", body)
 	requireStatus(t, http.StatusOK, status, body)
 	assertMetaAsOf(t, body)

@@ -54,7 +54,7 @@ examples:
                 "content_type": "",
                 "published_at": "",
                 "author": null,
-                "image_url": null,
+                "image": null,
                 "title": "",
                 "summary": null,
                 "categories": null,

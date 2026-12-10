@@ -357,7 +357,7 @@ var (
 
 func setupTestDB() *db.PGSack {
 	shared.NoError(godotenv.Load("../.env"))
-	conn_str := os.Getenv("PG_CONNECTION_STRING")
+	conn_str := os.Getenv("BEANSDB_CONNECTION_STRING")
 	return db.NewPGSack(context.Background(), conn_str)
 }
 

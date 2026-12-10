@@ -8,7 +8,7 @@ Hosted at [developer.cafecito.tech](https://developer.cafecito.tech). Built on [
 
 | Product | Status | Public surface |
 | --- | --- | --- |
-| **Beans** | Live | Beans is a public-information discovery API for news, blogs, financial and earnings reports, litigation and lawsuits, official statements, research, technical documents, and related coverage context. |
+| **Beans** | Live | Beans helps applications discover current public information, focus retrieval with supported controls, and consume structured results. |
 | **Espresso** | Live | Espresso is a market and business intelligence API for discovering market actions, signals, and tracing concrete evidence. |
 | **Cortado** | Future | No public API |
 
@@ -30,7 +30,7 @@ Approved one-liners are on [Getting started](pages/start/overview.mdx).
 
 | Page | File |
 |------|------|
-| Beans | `products/beans/overview.mdx`, `scenarios.mdx`, `migration.mdx` |
+| Beans | `products/beans/overview.mdx`, `search.mdx`, `faq.mdx`, `scenarios.mdx`, `migration.mdx` |
 | Espresso | `products/espresso/overview.mdx`, `workflows.mdx`, `migration.mdx` |
 | Cortado | `products/cortado/overview.mdx` (coming soon) |
 

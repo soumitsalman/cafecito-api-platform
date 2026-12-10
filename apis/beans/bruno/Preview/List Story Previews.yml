@@ -60,7 +60,7 @@ examples:
                 "content_type": "news",
                 "entities": [],
                 "id": "",
-                "image_url": "",
+                "image": "",
                 "published_at": "",
                 "regions": [],
                 "sentiments": [],
@@ -68,10 +68,10 @@ examples:
                 "source": {
                   "description": "",
                   "domain": "",
-                  "favicon_url": "",
+                  "favicon": "",
                   "id": "",
                   "name": "",
-                  "rss_feed_url": "",
+                  "rssfeed": "",
                   "url": ""
                 },
                 "story_id": "",

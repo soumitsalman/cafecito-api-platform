@@ -27,17 +27,30 @@ definitions:
       content_type:
         enum:
         - blog
+        - budget_document
         - contract
+        - court_opinion
         - earnings_report
+        - enacted_law
         - enforcement_action
         - financial_report
+        - government_report
+        - hearing
+        - job
         - lawsuit
+        - legislative_bill
+        - legislative_proposal
+        - legislative_record
         - news
         - official_statement
         - podcast
         - post
         - press_release
+        - procurement_notice
+        - regulation
         - research_paper
+        - rulemaking_notice
+        - sec_filing
         - site
         - technical_documentation
         - whitepaper
@@ -50,10 +63,9 @@ definitions:
         format: uuid
         type: string
       ideology:
-        description: Ideology is an experimental political ideology label. It is omitted
-          when unavailable and can misrepresent an Article based on geo-cultural context.
         type: string
-      image_url:
+      image:
+        description: Image is the Article image URL; null when unavailable.
         type: string
       language:
         type: string
@@ -108,17 +120,30 @@ definitions:
       content_type:
         enum:
         - blog
+        - budget_document
         - contract
+        - court_opinion
         - earnings_report
+        - enacted_law
         - enforcement_action
         - financial_report
+        - government_report
+        - hearing
+        - job
         - lawsuit
+        - legislative_bill
+        - legislative_proposal
+        - legislative_record
         - news
         - official_statement
         - podcast
         - post
         - press_release
+        - procurement_notice
+        - regulation
         - research_paper
+        - rulemaking_notice
+        - sec_filing
         - site
         - technical_documentation
         - whitepaper
@@ -131,10 +156,9 @@ definitions:
         format: uuid
         type: string
       ideology:
-        description: Ideology is an experimental political ideology label. It is omitted
-          when unavailable and can misrepresent an Article based on geo-cultural context.
         type: string
-      image_url:
+      image:
+        description: Image is the Article image URL; null when unavailable.
         type: string
       language:
         type: string
@@ -174,6 +198,21 @@ definitions:
       similar:
         type: string
       story:
+        type: string
+    type: object
+  router.ArticlePreviewDocument:
+    properties:
+      id:
+        format: uuid
+        type: string
+      published_at:
+        format: date-time
+        type: string
+      source:
+        $ref: '#/definitions/router.SourceDocument'
+      title:
+        type: string
+      url:
         type: string
     type: object
   router.ErrorBody:
@@ -264,6 +303,21 @@ definitions:
         description: AsOf is the UTC time this collection snapshot was produced.
         type: string
     type: object
+  router.SearchCollectionResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/search.SearchResult'
+        type: array
+      meta:
+        $ref: '#/definitions/router.ResponseMeta'
+      pagination:
+        $ref: '#/definitions/router.Pagination'
+    required:
+    - data
+    - meta
+    - pagination
+    type: object
   router.SourceCollectionResponse:
     properties:
       data:
@@ -292,14 +346,16 @@ definitions:
         type: string
       domain:
         type: string
-      favicon_url:
+      favicon:
+        description: Favicon is the publisher icon URL, omitted when unavailable.
         type: string
       id:
         format: uuid
         type: string
       name:
         type: string
-      rss_feed_url:
+      rssfeed:
+        description: RSSFeed is the publisher feed URL, omitted when unavailable.
         type: string
       url:
         type: string
@@ -324,21 +380,6 @@ definitions:
       as_of:
         type: string
       story_id:
-        type: string
-    type: object
-  router.StoryArticlePreviewDocument:
-    properties:
-      id:
-        format: uuid
-        type: string
-      published_at:
-        format: date-time
-        type: string
-      source:
-        $ref: '#/definitions/router.SourceDocument'
-      title:
-        type: string
-      url:
         type: string
     type: object
   router.StoryCollectionResponse:
@@ -372,6 +413,10 @@ definitions:
         format: date-time
         type: string
       id:
+        description: Canonical ID of the story
+        type: string
+      image:
+        description: Image URL of a representative article
         type: string
       last_published_at:
         format: date-time
@@ -385,16 +430,18 @@ definitions:
       source_count:
         type: integer
       summary:
+        description: Summary of a representative article
         type: string
       tags:
         items:
           type: string
         type: array
       title:
+        description: Title of a representative article
         type: string
       top_articles:
         items:
-          $ref: '#/definitions/router.StoryArticlePreviewDocument'
+          $ref: '#/definitions/router.ArticlePreviewDocument'
         type: array
     type: object
   router.StoryDetailResponse:
@@ -420,6 +467,10 @@ definitions:
         format: date-time
         type: string
       id:
+        description: Canonical ID of the story
+        type: string
+      image:
+        description: Image URL of a representative article
         type: string
       last_published_at:
         format: date-time
@@ -431,16 +482,18 @@ definitions:
       source_count:
         type: integer
       summary:
+        description: Summary of a representative article
         type: string
       tags:
         items:
           type: string
         type: array
       title:
+        description: Title of a representative article
         type: string
       top_articles:
         items:
-          $ref: '#/definitions/router.StoryArticlePreviewDocument'
+          $ref: '#/definitions/router.ArticlePreviewDocument'
         type: array
     type: object
   router.StoryLinks:
@@ -485,20 +538,49 @@ definitions:
       trend_score:
         type: number
     type: object
+  search.SearchResult:
+    properties:
+      author:
+        type: string
+      content:
+        type: string
+      favicon:
+        type: string
+      image:
+        type: string
+      kind:
+        type: string
+      language:
+        type: string
+      published_at:
+        type: string
+      site_name:
+        type: string
+      summary:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      url:
+        type: string
+    type: object
 info:
   contact:
     email: support@cafecito.tech
     name: Project Cafecito
     url: https://cafecito.tech
   description: |-
-    Beans is a public-information discovery API for news, blogs, financial and earnings reports, litigation and lawsuits, official statements, research, technical documents, and related coverage context.
-    Beans returns citable Articles, Source metadata, attention-ranked collections, related source material, external Article mentions, and normalized filter discovery. Coverage, availability, and update timing vary by source and record; they do not imply source endorsement or unrestricted content rights.
+    Beans helps applications discover current public information, focus retrieval with supported controls, and consume structured results.
+    Use Beans for research assistants, monitoring features, application workflows, and scheduled services through REST or MCP. News is one capability alongside broader public-information discovery. Beans returns citable Articles, Source metadata, attention-ranked collections, related source material, external Article mentions, and normalized filter discovery. Coverage, availability, and update timing vary by source and record; they do not imply source endorsement or unrestricted content rights.
     All Cafecito products are currently available as free tier. When paid services are introduced, applicable pricing, billing, renewal, cancellation, refund, tax, and additional contract terms will be presented before purchase.
     Collections return `{data, pagination, meta}`. pagination contains `limit`, `num_results` (this page only), and `next_cursor`. Empty collections return HTTP 200 with `data: []`. Missing detail resources return HTTP 404. Errors return `{ "error": { "code", "message" } }`.
-    `content_type=post` is not a valid request filter. `post` may still appear on Article responses. Unknown or route-inapplicable query parameters return HTTP 400.
-    Backend authentication uses the `X-API-KEY` header (or other headers listed in `API_KEY`). `/health` does not require a key. Public clients send Bearer keys to the gateway, not this service.
+    General search requires q and limit. Article feeds support content-type and metadata filters. Precision depends on each route’s supported controls; semantic matching is imperfect and can miss relevant material or return irrelevant results. Available fields vary by record. Invalid documented values return HTTP 400; undocumented parameters may be ignored.
+    Public clients send Authorization: Bearer <api-key>.
   termsOfService: https://cafecito.tech/docs/terms-of-use/
-  title: Beans News API & MCP
+  title: Beans Search API
   version: "1.0"
 paths:
   /articles/{id}:
@@ -633,16 +715,29 @@ paths:
       - description: Filterable Article type. post is response-only and returns 400.
         enum:
         - blog
+        - budget_document
         - contract
+        - court_opinion
         - earnings_report
+        - enacted_law
         - enforcement_action
         - financial_report
+        - government_report
+        - hearing
+        - job
         - lawsuit
+        - legislative_bill
+        - legislative_proposal
+        - legislative_record
         - news
         - official_statement
         - podcast
         - press_release
+        - procurement_notice
+        - regulation
         - research_paper
+        - rulemaking_notice
+        - sec_filing
         - site
         - technical_documentation
         - whitepaper
@@ -790,16 +885,26 @@ paths:
       - Articles
   /articles/latest:
     get:
-      description: Returns Articles ordered newest first. Date bounds are not accepted.
+      description: Returns Articles ordered newest first. Optional from sets the starting
+        publication date. No to filter is supported because latest and trending are
+        continuously updating feeds.
       operationId: getLatestArticles
       parameters:
-      - description: Optional relevance query. Requires score_threshold greater than
-          zero.
+      - description: Optional fuzzy semantic query; matches meaning, not exact keywords.
+          For specific filtering, combine tags, entities, and regions. score_threshold
+          is optional and recommended for better precision.
         in: query
-        maxLength: 512
+        maxLength: 2048
         name: q
         type: string
-      - description: Required when q is supplied.
+      - description: 'Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to
+          parameter: latest and trending are continuously updating feeds.'
+        format: date
+        in: query
+        name: from
+        type: string
+      - description: Optional semantic relevance threshold; recommended with q for
+          better precision.
         in: query
         maximum: 1
         minimum: 0
@@ -808,16 +913,29 @@ paths:
       - description: Filterable Article type.
         enum:
         - blog
+        - budget_document
         - contract
+        - court_opinion
         - earnings_report
+        - enacted_law
         - enforcement_action
         - financial_report
+        - government_report
+        - hearing
+        - job
         - lawsuit
+        - legislative_bill
+        - legislative_proposal
+        - legislative_record
         - news
         - official_statement
         - podcast
         - press_release
+        - procurement_notice
+        - regulation
         - research_paper
+        - rulemaking_notice
+        - sec_filing
         - site
         - technical_documentation
         - whitepaper
@@ -949,204 +1067,28 @@ paths:
       summary: List latest Articles
       tags:
       - Articles
-  /articles/search:
+  /articles/trending:
     get:
-      description: Returns Articles matching an optional relevance query, exact Article
-        IDs or URLs, and filters. Without q, results are newest first.
-      operationId: searchArticles
+      description: Returns attention-ranked Articles with trend metrics when available.
+        Optional from sets the starting publication date. No to filter is supported
+        because latest and trending are continuously updating feeds.
+      operationId: getTrendingArticles
       parameters:
-      - description: Optional relevance query.
+      - description: Optional fuzzy semantic query; matches meaning, not exact keywords.
+          For specific filtering, combine tags, entities, and regions. score_threshold
+          is optional and recommended for better precision.
         in: query
-        maxLength: 512
+        maxLength: 2048
         name: q
         type: string
-      - description: Optional relevance threshold used with q.
-        in: query
-        maximum: 1
-        minimum: 0
-        name: score_threshold
-        type: number
-      - collectionFormat: csv
-        description: Exact Article UUIDs (CSV).
-        in: query
-        items:
-          type: string
-        name: ids
-        type: array
-      - collectionFormat: csv
-        description: Exact Article URLs (CSV).
-        in: query
-        items:
-          type: string
-        name: urls
-        type: array
-      - description: Filterable Article type. post is response-only and returns 400.
-        enum:
-        - blog
-        - contract
-        - earnings_report
-        - enforcement_action
-        - financial_report
-        - lawsuit
-        - news
-        - official_statement
-        - podcast
-        - press_release
-        - research_paper
-        - site
-        - technical_documentation
-        - whitepaper
-        in: query
-        name: content_type
-        type: string
-      - collectionFormat: csv
-        description: Source UUIDs to include (CSV).
-        in: query
-        items:
-          type: string
-        name: sources
-        type: array
-      - collectionFormat: csv
-        description: Source UUIDs to exclude (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_sources
-        type: array
-      - collectionFormat: csv
-        description: Source domains to include (CSV).
-        in: query
-        items:
-          type: string
-        name: domains
-        type: array
-      - collectionFormat: csv
-        description: Source domains to exclude (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_domains
-        type: array
-      - collectionFormat: csv
-        description: Author text filters (CSV).
-        in: query
-        items:
-          type: string
-        name: authors
-        type: array
-      - collectionFormat: csv
-        description: Category values (CSV).
-        in: query
-        items:
-          type: string
-        name: categories
-        type: array
-      - collectionFormat: csv
-        description: Excluded category values (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_categories
-        type: array
-      - collectionFormat: csv
-        description: Region values (CSV).
-        in: query
-        items:
-          type: string
-        name: regions
-        type: array
-      - collectionFormat: csv
-        description: Entity values (CSV).
-        in: query
-        items:
-          type: string
-        name: entities
-        type: array
-      - collectionFormat: csv
-        description: Sentiment values (CSV).
-        in: query
-        items:
-          type: string
-        name: sentiments
-        type: array
-      - collectionFormat: csv
-        description: Normalized tag terms (CSV).
-        in: query
-        items:
-          type: string
-        name: tags
-        type: array
-      - collectionFormat: csv
-        description: ISO 639 language codes to include (CSV). Any listed value matches.
-          A stored language matches if it equals a listed code or starts with that
-          code.
-        in: query
-        items:
-          type: string
-        name: languages
-        type: array
-      - description: UTC lower timestamp bound.
+      - description: 'Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to
+          parameter: latest and trending are continuously updating feeds.'
         format: date
         in: query
         name: from
         type: string
-      - description: UTC upper timestamp bound.
-        format: date
-        in: query
-        name: to
-        type: string
-      - default: false
-        description: Request available body content. Availability does not grant republication,
-          redistribution, archival, training, or other downstream rights; preserve
-          the canonical URL and follow the Third-Party Content and Attribution Policy.
-        in: query
-        name: full_content
-        type: boolean
-      - default: 20
-        description: Maximum records per page. Default 20, max 100.
-        in: query
-        maximum: 100
-        minimum: 1
-        name: limit
-        type: integer
-      - description: Opaque continuation token from pagination.next_cursor. Send it
-          unchanged.
-        in: query
-        name: cursor
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/router.ArticleCollectionResponse'
-        "400":
-          description: Invalid parameters
-          schema:
-            $ref: '#/definitions/router.ErrorResponse'
-        "500":
-          description: Service unavailable
-          schema:
-            $ref: '#/definitions/router.ErrorResponse'
-      security:
-      - BackendAPIKey: []
-      summary: Search Articles
-      tags:
-      - Articles
-  /articles/trending:
-    get:
-      description: Returns attention-ranked Articles with trend metrics when available.
-        Date bounds are not accepted.
-      operationId: getTrendingArticles
-      parameters:
-      - description: Optional relevance query. Requires score_threshold greater than
-          zero.
-        in: query
-        maxLength: 512
-        name: q
-        type: string
-      - description: Required when q is supplied.
+      - description: Optional semantic relevance threshold; recommended with q for
+          better precision.
         in: query
         maximum: 1
         minimum: 0
@@ -1155,16 +1097,29 @@ paths:
       - description: Filterable Article type.
         enum:
         - blog
+        - budget_document
         - contract
+        - court_opinion
         - earnings_report
+        - enacted_law
         - enforcement_action
         - financial_report
+        - government_report
+        - hearing
+        - job
         - lawsuit
+        - legislative_bill
+        - legislative_proposal
+        - legislative_record
         - news
         - official_statement
         - podcast
         - press_release
+        - procurement_notice
+        - regulation
         - research_paper
+        - rulemaking_notice
+        - sec_filing
         - site
         - technical_documentation
         - whitepaper
@@ -1394,162 +1349,20 @@ paths:
       summary: Check API health
       tags:
       - Health
-  /news/latest:
-    get:
-      description: Returns news Articles ordered newest first. Equivalent to /articles/latest?content_type=news.
-        content_type and date bounds are not accepted.
-      operationId: getLatestNews
-      parameters:
-      - description: Optional relevance query. Requires score_threshold greater than
-          zero.
-        in: query
-        maxLength: 512
-        name: q
-        type: string
-      - description: Required when q is supplied.
-        in: query
-        maximum: 1
-        minimum: 0
-        name: score_threshold
-        type: number
-      - collectionFormat: csv
-        description: Source UUIDs to include (CSV).
-        in: query
-        items:
-          type: string
-        name: sources
-        type: array
-      - collectionFormat: csv
-        description: Source UUIDs to exclude (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_sources
-        type: array
-      - collectionFormat: csv
-        description: Source domains to include (CSV).
-        in: query
-        items:
-          type: string
-        name: domains
-        type: array
-      - collectionFormat: csv
-        description: Source domains to exclude (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_domains
-        type: array
-      - collectionFormat: csv
-        description: Author text filters (CSV).
-        in: query
-        items:
-          type: string
-        name: authors
-        type: array
-      - collectionFormat: csv
-        description: Category values (CSV).
-        in: query
-        items:
-          type: string
-        name: categories
-        type: array
-      - collectionFormat: csv
-        description: Excluded category values (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_categories
-        type: array
-      - collectionFormat: csv
-        description: Region values (CSV).
-        in: query
-        items:
-          type: string
-        name: regions
-        type: array
-      - collectionFormat: csv
-        description: Entity values (CSV).
-        in: query
-        items:
-          type: string
-        name: entities
-        type: array
-      - collectionFormat: csv
-        description: Sentiment values (CSV).
-        in: query
-        items:
-          type: string
-        name: sentiments
-        type: array
-      - collectionFormat: csv
-        description: Normalized tag terms (CSV).
-        in: query
-        items:
-          type: string
-        name: tags
-        type: array
-      - collectionFormat: csv
-        description: ISO 639 language codes to include (CSV). Any listed value matches.
-          A stored language matches if it equals a listed code or starts with that
-          code.
-        in: query
-        items:
-          type: string
-        name: languages
-        type: array
-      - default: false
-        description: Request available body content. Availability does not grant republication,
-          redistribution, archival, training, or other downstream rights; preserve
-          the canonical URL and follow the Third-Party Content and Attribution Policy.
-        in: query
-        name: full_content
-        type: boolean
-      - default: 20
-        description: Maximum records per page. Default 20, max 100.
-        in: query
-        maximum: 100
-        minimum: 1
-        name: limit
-        type: integer
-      - description: Opaque continuation token from pagination.next_cursor. Send it
-          unchanged.
-        in: query
-        name: cursor
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/router.ArticleCollectionResponse'
-        "400":
-          description: Invalid parameters
-          schema:
-            $ref: '#/definitions/router.ErrorResponse'
-        "500":
-          description: Service unavailable
-          schema:
-            $ref: '#/definitions/router.ErrorResponse'
-      security:
-      - BackendAPIKey: []
-      summary: List latest news
-      tags:
-      - Articles
   /news/top-headlines:
     get:
-      description: Returns news Articles from the recent 24-hour window, ordered by
-        attention. content_type and date bounds are not accepted.
+      description: Returns news headlines from the recent 48-hour window. content_type
+        and date bounds are not accepted.
       operationId: getTopHeadlines
       parameters:
-      - description: Optional relevance query. Requires score_threshold greater than
-          zero.
+      - description: Optional relevance query. score_threshold is optional and recommended
+          for better precision.
         in: query
-        maxLength: 512
+        maxLength: 2048
         name: q
         type: string
-      - description: Required when q is supplied.
+      - description: Optional semantic relevance threshold; recommended with q for
+          better precision.
         in: query
         maximum: 1
         minimum: 0
@@ -1680,150 +1493,6 @@ paths:
       summary: List top headlines
       tags:
       - Articles
-  /news/trending:
-    get:
-      description: Returns attention-ranked news Articles with trend metrics when
-        available. Equivalent to /articles/trending?content_type=news. content_type
-        and date bounds are not accepted.
-      operationId: getTrendingNews
-      parameters:
-      - description: Optional relevance query. Requires score_threshold greater than
-          zero.
-        in: query
-        maxLength: 512
-        name: q
-        type: string
-      - description: Required when q is supplied.
-        in: query
-        maximum: 1
-        minimum: 0
-        name: score_threshold
-        type: number
-      - collectionFormat: csv
-        description: Source UUIDs to include (CSV).
-        in: query
-        items:
-          type: string
-        name: sources
-        type: array
-      - collectionFormat: csv
-        description: Source UUIDs to exclude (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_sources
-        type: array
-      - collectionFormat: csv
-        description: Source domains to include (CSV).
-        in: query
-        items:
-          type: string
-        name: domains
-        type: array
-      - collectionFormat: csv
-        description: Source domains to exclude (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_domains
-        type: array
-      - collectionFormat: csv
-        description: Author text filters (CSV).
-        in: query
-        items:
-          type: string
-        name: authors
-        type: array
-      - collectionFormat: csv
-        description: Category values (CSV).
-        in: query
-        items:
-          type: string
-        name: categories
-        type: array
-      - collectionFormat: csv
-        description: Excluded category values (CSV).
-        in: query
-        items:
-          type: string
-        name: exclude_categories
-        type: array
-      - collectionFormat: csv
-        description: Region values (CSV).
-        in: query
-        items:
-          type: string
-        name: regions
-        type: array
-      - collectionFormat: csv
-        description: Entity values (CSV).
-        in: query
-        items:
-          type: string
-        name: entities
-        type: array
-      - collectionFormat: csv
-        description: Sentiment values (CSV).
-        in: query
-        items:
-          type: string
-        name: sentiments
-        type: array
-      - collectionFormat: csv
-        description: Normalized tag terms (CSV).
-        in: query
-        items:
-          type: string
-        name: tags
-        type: array
-      - collectionFormat: csv
-        description: ISO 639 language codes to include (CSV). Any listed value matches.
-          A stored language matches if it equals a listed code or starts with that
-          code.
-        in: query
-        items:
-          type: string
-        name: languages
-        type: array
-      - default: false
-        description: Request available body content. Availability does not grant republication,
-          redistribution, archival, training, or other downstream rights; preserve
-          the canonical URL and follow the Third-Party Content and Attribution Policy.
-        in: query
-        name: full_content
-        type: boolean
-      - default: 20
-        description: Maximum records per page. Default 20, max 100.
-        in: query
-        maximum: 100
-        minimum: 1
-        name: limit
-        type: integer
-      - description: Opaque continuation token from pagination.next_cursor. Send it
-          unchanged.
-        in: query
-        name: cursor
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/router.ArticleCollectionResponse'
-        "400":
-          description: Invalid parameters
-          schema:
-            $ref: '#/definitions/router.ErrorResponse'
-        "500":
-          description: Service unavailable
-          schema:
-            $ref: '#/definitions/router.ErrorResponse'
-      security:
-      - BackendAPIKey: []
-      summary: List trending news
-      tags:
-      - Articles
   /regions:
     get:
       description: Lists values accepted by the corresponding Article filter.
@@ -1866,6 +1535,91 @@ paths:
       summary: List region labels
       tags:
       - Discovery
+  /search:
+    get:
+      description: General public-information search for applications. Returns one
+        batch of URL-identified records with available text and metadata. Domain,
+        date, language, and region support varies. Entities help express query intent.
+        No content-type filter or cursor continuation is provided; pagination.next_cursor
+        is always null.
+      operationId: searchContent
+      parameters:
+      - description: Search text.
+        in: query
+        maxLength: 2048
+        name: q
+        required: true
+        type: string
+      - description: Publication-date lower bound, YYYY-MM-DD.
+        format: date
+        in: query
+        name: from
+        type: string
+      - description: Publication-date upper bound, YYYY-MM-DD.
+        format: date
+        in: query
+        name: to
+        type: string
+      - collectionFormat: csv
+        description: Included domains (CSV), where supported.
+        in: query
+        items:
+          type: string
+        name: include_domains
+        type: array
+      - collectionFormat: csv
+        description: Excluded domains (CSV), where supported.
+        in: query
+        items:
+          type: string
+        name: exclude_domains
+        type: array
+      - description: Language hint; support varies by provider.
+        in: query
+        name: language
+        type: string
+      - collectionFormat: csv
+        description: Region hints (CSV); may be interpreted as a country or location.
+        in: query
+        items:
+          type: string
+        name: regions
+        type: array
+      - collectionFormat: csv
+        description: Entity terms (CSV) that help express query intent; not strict
+          entity filtering.
+        in: query
+        items:
+          type: string
+        name: entities
+        type: array
+      - description: Required maximum records in this batch, 1 to 100. Send explicitly.
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/router.SearchCollectionResponse'
+        "400":
+          description: Invalid parameters
+          schema:
+            $ref: '#/definitions/router.ErrorResponse'
+        "500":
+          description: Service unavailable
+          schema:
+            $ref: '#/definitions/router.ErrorResponse'
+      security:
+      - BackendAPIKey: []
+      summary: Search public content
+      tags:
+      - Search
   /sentiments:
     get:
       description: Lists values accepted by the corresponding Article filter.
@@ -2020,16 +1774,29 @@ paths:
       - description: Filterable Article type. post is response-only and returns 400.
         enum:
         - blog
+        - budget_document
         - contract
+        - court_opinion
         - earnings_report
+        - enacted_law
         - enforcement_action
         - financial_report
+        - government_report
+        - hearing
+        - job
         - lawsuit
+        - legislative_bill
+        - legislative_proposal
+        - legislative_record
         - news
         - official_statement
         - podcast
         - press_release
+        - procurement_notice
+        - regulation
         - research_paper
+        - rulemaking_notice
+        - sec_filing
         - site
         - technical_documentation
         - whitepaper
@@ -2221,16 +1988,29 @@ paths:
       - description: Filterable Article type. post is response-only and returns 400.
         enum:
         - blog
+        - budget_document
         - contract
+        - court_opinion
         - earnings_report
+        - enacted_law
         - enforcement_action
         - financial_report
+        - government_report
+        - hearing
+        - job
         - lawsuit
+        - legislative_bill
+        - legislative_proposal
+        - legislative_record
         - news
         - official_statement
         - podcast
         - press_release
+        - procurement_notice
+        - regulation
         - research_paper
+        - rulemaking_notice
+        - sec_filing
         - site
         - technical_documentation
         - whitepaper

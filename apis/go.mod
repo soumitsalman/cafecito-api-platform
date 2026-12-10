@@ -1,6 +1,6 @@
 module github.com/soumitsalman/cafecito-api-platform/apis
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/jmoiron/sqlx v1.4.0 // indirect
@@ -48,6 +48,7 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/k0kubun/colorstring v0.0.0-20150214042306-9440f1994b88 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/mailru/easyjson v0.7.6 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
@@ -58,6 +59,7 @@ require (
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.59.0 // indirect
 	github.com/rogpeppe/go-internal v1.14.1 // indirect
+	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.5.0 // indirect
 	golang.org/x/crypto v0.48.0 // indirect
@@ -76,7 +78,6 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/joho/godotenv v1.5.1
-	github.com/maypok86/otter/v2 v2.3.0
 	github.com/pgvector/pgvector-go v0.3.0
 	github.com/rs/zerolog v1.34.0
 	github.com/soumitsalman/data-utils v0.0.0-20240411181743-1067a6fce2ca
@@ -95,4 +96,10 @@ require (
 	github.com/gomodule/redigo v1.9.2 // indirect
 	github.com/memcachier/mc/v3 v3.0.3 // indirect
 	github.com/robfig/go-cache v0.0.0-20130306151617-9fc39e0dbf62 // indirect
+)
+
+require (
+	github.com/fclairamb/vortex-go v0.4.1
+	github.com/vmihailenco/msgpack/v5 v5.3.5
+	resty.dev/v3 v3.0.0-rc.4
 )

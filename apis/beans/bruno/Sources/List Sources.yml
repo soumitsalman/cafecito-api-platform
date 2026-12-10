@@ -41,10 +41,10 @@ examples:
               {
                 "description": "",
                 "domain": "",
-                "favicon_url": "",
+                "favicon": "",
                 "id": "",
                 "name": "",
-                "rss_feed_url": "",
+                "rssfeed": "",
                 "url": ""
               }
             ],
@@ -146,5 +146,5 @@ docs: |-
   Search/filter behavior: q performs case-insensitive metadata matching across domain, name, and URL; domains are exact filters.
   Time: no time filter applies; Source metadata is current as returned.
   Sort/pagination: follow pagination.next_cursor unchanged as cursor. limit defaults to 20 and is capped at 100.
-  Missing fields: name, description, favicon_url, and rss_feed_url may be null when unavailable.
+  Missing fields: name, description, favicon, and rssfeed may be null when unavailable.
   Next step: use GET /sources/{id} for one Source or carry its UUID into Article sources filters.

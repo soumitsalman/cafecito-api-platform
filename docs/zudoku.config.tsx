@@ -54,7 +54,7 @@ const config: ZudokuConfig = {
   metadata: {
     title: "%s | Cafecito Developer Portal",
     description:
-      "Cafecito developer docs for Beans public-information discovery, Espresso market, business, event, and news intelligence APIs, and their MCP servers.",
+      "Build with Cafecito: Beans Search API for public source material, supported search controls, and structured results; Espresso for structured Events and Signals. Access both through REST or MCP.",
     applicationName: "Cafecito Developer Portal",
     logo: "https://developer.cafecito.tech/cafecito-banner.png",
     favicon: "/cafecito-dark.png",
@@ -62,6 +62,9 @@ const config: ZudokuConfig = {
     creator: "Cafecito",
     publisher: "Cafecito",
     keywords: [
+      "search API",
+      "data discovery API",
+      "structured search results",
       "news API",
       "public information API",
       "article search API",
@@ -179,12 +182,14 @@ const config: ZudokuConfig = {
           items: [
             {
               type: "category",
-              label: "Beans",
+              label: "Beans — Search and Data Discovery",
               collapsible: true,
               collapsed: true,
               link: { type: "doc", file: "products/beans/overview", path: "/products/beans" },
               items: [
                 { type: "doc", file: "products/beans/overview", path: "/products/beans" },
+                { type: "doc", file: "products/beans/search", path: "/products/beans/search" },
+                { type: "doc", file: "products/beans/faq", path: "/products/beans/faq" },
                 { type: "doc", file: "products/beans/scenarios", path: "/products/beans/scenarios" },
                 { type: "doc", file: "products/beans/migration", path: "/products/beans/migration" },
                 { type: "link", to: "/api/beans", label: "API reference" },
@@ -262,7 +267,7 @@ const config: ZudokuConfig = {
       },
       items: [
         { type: "doc", file: "api-overview", path: "/api/overview" },
-        { type: "link", to: "/api/beans", label: "Beans API" },
+        { type: "link", to: "/api/beans", label: "Beans Search API" },
         { type: "link", to: "/api/espresso", label: "Espresso API" },
       ],
     },

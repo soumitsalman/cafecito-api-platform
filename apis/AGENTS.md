@@ -13,14 +13,14 @@ When writing or editing Go code under `apis/`, follow:
 
 ## Runtime Config
 
-- Required: `PG_CONNECTION_STRING`
+- Required: `BEANSDB_CONNECTION_STRING`
 - Optional: `EMBEDDER_BASE_URL`, `EMBEDDER_API_KEY`, `EMBEDDER_MODEL`, `PORT`, `API_KEY`
 - `API_KEY` format is semicolon-separated `Header=Value`.
 - If `API_KEY` is unset, backend auth is disabled.
 
 ## Running Tests
 
-Integration tests live under each service's `tests/` directory and need a reachable database. Env is loaded from that service's `.env` (at least `PG_CONNECTION_STRING`; beans also needs embedder vars for some tests).
+Integration tests live under each service's `tests/` directory and need a reachable database. Env is loaded from that service's `.env` (at least `BEANSDB_CONNECTION_STRING`; beans also needs embedder vars for some tests).
 
 The manual **API Contract & Docs** workflow (`.github/workflows/api-contract-docs.yml`, `workflow_dispatch` only) starts `pgvector/pgvector:pg16`, applies `.github/ci/schema-beans.sql` or `schema-espresso.sql`, seeds Espresso from `.github/ci/seed-espresso.sql`, and relies on Beans `tests/fixtures_test.go` for deterministic rows. It does not run on PRs or gate deploys. Router vector-search tests that call a live embedder are skipped in that workflow (`-skip 'TestRouterVectorSearch'`). Stress tests skip when no process is listening on `:8080`.
 
@@ -698,3 +698,19 @@ Events, Signals, Sources, evidence, filters, pagination, response formats, and A
 Read the files in [design/](design/) for V1 and future renovation plan.
 
 - [Backend response cache design](design/RESPONSE_CACHE_DESIGN.md): `gin-contrib/cache` wrapper selected by `RESPONSE_CACHE_PATH`, with Redis or in-memory storage, raw request-URI keys, a uniform `RESPONSE_CACHE_TTL` (default `10m`), accepted library behavior, and verification criteria.
+
+## Beans Search integration rules
+
+These rules apply to `beans/search/` and its HTTP integration only. Shared naming conventions, test placement, documentation boundaries, and contract cascade rules above still apply.
+
+- One Go 1.26 module lives at `apis/go.mod`; do not add a Search module or standalone CLI. Main supplies a settings map and processing connection string to SearchEngine; its constructor initializes external providers and journals. Router owns route initialization and DB/general-search dispatch.
+- Keep provider selection in SearchEngine and domain presets in the router, provider contracts and integrations in `beans/search/adapters/`, and processing/analytics journals in `beans/search/journal/`. Reuse `beans/db/`; adapters never import router. All tests belong in `beans/tests/`.
+- The router sends news, blog, and press_release exclusively to DB; other or omitted types go to SearchEngine, which tries configured Exa, Jina, Tavily. Normalize blogs to blog. Return the first full batch or largest successful batch, retaining the earlier batch on ties. Do not pool results or silently add strict matching.
+- Search fields are best effort. Generic providers may ignore content_type, entities, include_keywords, and cursors; region/language interpretation varies. Document this rather than promising ANY-region or ALL-keyword filtering. Search may accept post; existing indexed feed rules are separate.
+- Post/video/image domain presets come from router/search.go and apply only when no include_domains are supplied. Dedicated image search remains unimplemented.
+- Search public names are content_type, image_url, and optional source.name/source.favicon_url; no invented UUIDs. Use the standard collection envelope with next_cursor null. Feed pagination is unchanged.
+- Search journals are write-only and distinct from HTTP response caching. Writer methods perform synchronous work; the engine owns asynchronous journal calls, immutable input snapshots, error logging, bounded contexts, draining, and resource shutdown.
+- Preserve processing-cache state raw and its MessagePack payload format. Analytics writes local Vortex files; S3 uploading, embedding capture, duration/cost fields, strict provider matching, and provider pagination are unimplemented. Do not describe design-note proposals as running features.
+- Merge maintainer guidance into this file and apis/README.md. Do not recreate copied README/AGENTS files under beans/search/. Internal design notes live in apis/design/beans-search/.
+
+SearchEngine is concrete and has no mutex. It is configured before serving, and Close runs once after HTTP drain; only its journal WaitGroup is needed. The analytics journal retains its existing mutex. Do not add an indexed adapter or a router-facing search interface.

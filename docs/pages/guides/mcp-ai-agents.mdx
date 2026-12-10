@@ -1,16 +1,17 @@
 ---
-description: Connect AI agents to Cafecito's hosted Beans and Espresso MCP servers with Bearer authentication, REST equivalents, and tool workflows.
+title: "MCP and AI Agents"
+description: Access the Beans Search API for public source material and Espresso for structured Events and Signals through Cafecito’s hosted MCP servers, with REST equivalents and tool workflows.
 ---
 
 import { Button } from "zudoku/ui/Button";
 
-# MCP and AI Agents
+Use the Beans Search API to retrieve public source material for research assistants, monitoring features, application workflows, and scheduled services. REST and MCP are access methods for each product.
 
-Espresso is a market and business intelligence API for discovering market actions, signals, and tracing concrete evidence.
+Espresso is a market and business intelligence API for discovering market actions, signals, and tracing concrete evidence. It provides structured Events, Signals, and supporting evidence.
 
 Cafecito hosts two Model Context Protocol (MCP) servers. They use the **same API key** as REST. Connect any MCP client that can send `Authorization: Bearer` to the hosted URLs.
 
-- **Beans MCP** answers publisher coverage: Articles, Sources, Stories, and discovery vocabularies.
+- **Beans MCP** provides access to the Beans Search API: general search, focused Article and news feeds, Sources, Stories, and discovery vocabularies.
 - **Espresso MCP**: answers market events: what happend, what is the cross domain impact, what is the forecast.
 
 Do not use Beans tools for Event or Signal questions. Do not use Espresso tools when the user needs Article URLs, publisher text, Story membership, or source-coverage counts from Beans.
@@ -64,9 +65,11 @@ Exported tools are exactly the `operationId` values listed on `/beans/mcp`. `hea
 | `listEntities` | `GET /beans/entities` | Discover accepted entity filter values. |
 | `listRegions` | `GET /beans/regions` | Discover accepted region filter values. |
 | `getTopHeadlines` | `GET /beans/news/top-headlines` | What is attracting attention in the fixed recent window? |
-| `getLatestArticles` | `GET /beans/articles/latest` | What was published most recently? |
-| `getTrendingArticles` | `GET /beans/articles/trending` | Which Articles are gaining attention? |
-| `searchArticles` | `GET /beans/articles/search` | Which publisher Articles match this topic or filter? |
+| `getLatestArticles` | `GET /beans/articles/latest` | What was published most recently for this type? |
+| `getTrendingArticles` | `GET /beans/articles/trending` | Which Articles are gaining attention for this type? |
+| `getLatestNews` | `GET /beans/news/latest` | What news was published most recently? |
+| `getTrendingNews` | `GET /beans/news/trending` | Which news Articles are gaining attention? |
+| `searchContent` | `GET /beans/search` | Which public content is available for this query and best-effort hints? |
 | `listSources` | `GET /beans/sources` | Which publisher Sources match metadata filters? |
 | `getArticleMentions` | `GET /beans/articles/{id}/mentions` | Where was this Article URL observed externally? |
 | `getArticle` | `GET /beans/articles/{id}` | What did this known Article say? (`full_content=true` requests body when available.) |
@@ -77,18 +80,18 @@ Exported tools are exactly the `operationId` values listed on `/beans/mcp`. `hea
 | `getStory` | `GET /beans/stories/{id}` | What is this Story, including member-Article path metadata? |
 | `listStoryArticles` | `GET /beans/stories/{id}/articles` | Which member Articles belong to this Story? |
 
-`content_type` filters Articles by type.
+Precision depends on each tool’s supported controls; semantic matching is imperfect. Coverage, freshness, and field availability vary by source and record. Article feed tools accept an optional `content_type` filter. Use `getLatestNews` and `getTrendingNews` for specialized news-only feeds that automatically force `content_type=news`. General search requires `q` and an explicit `limit`; content-type filtering belongs to Article feeds. See the [search guide](/products/beans/search).
 
 ### Beans tool sequencing
 
 1. Call `listCategories`, `listEntities`, `listRegions`, or `listSentiments` only when a filter spelling is unknown.
-2. Choose a collection: `searchArticles`, `getLatestArticles`, `getTopHeadlines`, `getTrendingArticles`, or `listStories`.
-3. Read selected UUIDs from `data[].id`.
+2. Choose a collection: `searchContent`, `getLatestArticles`, `getTopHeadlines`, `getTrendingArticles`, or `listStories`.
+3. Search provides canonical URLs, not Article UUIDs. Read selected UUIDs from feed or Story data[].id.
 4. Call `getArticle` or `getStory` only for selected IDs.
 5. Call `listStoryArticles` after a Story UUID when the user needs member Articles.
 6. Call `getSimilarArticles` or `getArticleMentions` only when the question needs related reading or external observations.
 7. Call `listSources` / `getSource` for publisher metadata, not for Article bodies.
-8. Send `pagination.next_cursor` unchanged as the next `cursor` on the same tool with the same filters.
+8. Search returns next_cursor: null and does not guarantee continuation. Send non-null feed/Story cursors unchanged with the same filters.
 
 ## Espresso MCP tools
 
@@ -116,7 +119,7 @@ Exported tools are exactly the 13 operations on `/espresso/mcp`. `healthCheck` a
 
 1. Call `listIntelligenceEntities`, `listIntelligenceRegions`, `listIntelligenceEventTypes`, or `listIntelligenceTags` only when a filter value is unknown.
 2. If the user asks what **happened**, call `searchEvents`. If they ask what it **means**, impact, or outlook, call `searchSignals`.
-3. Read selected UUIDs from `data[].id`.
+3. Search provides canonical URLs, not Article UUIDs. Read selected UUIDs from feed or Story data[].id.
 4. Call `getEvent` or `getSignal` only for selected IDs.
 5. Call `getEventEvidence` after an Event UUID when the user needs supporting context or available URLs.
 6. Call `getEventSignals` or `getSignalEvents` to walk Event ↔ Signal links.

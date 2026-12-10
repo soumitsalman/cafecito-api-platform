@@ -1,11 +1,11 @@
-// @title 			Beans News API & MCP
+// @title 			Beans Search API
 // @version 		1.0
-// @description Beans is a public-information discovery API for news, blogs, financial and earnings reports, litigation and lawsuits, official statements, research, technical documents, and related coverage context.
-// @description Beans returns citable Articles, Source metadata, attention-ranked collections, related source material, external Article mentions, and normalized filter discovery. Coverage, availability, and update timing vary by source and record; they do not imply source endorsement or unrestricted content rights.
+// @description Beans helps applications discover current public information, focus retrieval with supported controls, and consume structured results.
+// @description Use Beans for research assistants, monitoring features, application workflows, and scheduled services through REST or MCP. News is one capability alongside broader public-information discovery. Beans returns citable Articles, Source metadata, attention-ranked collections, related source material, external Article mentions, and normalized filter discovery. Coverage, availability, and update timing vary by source and record; they do not imply source endorsement or unrestricted content rights.
 // @description All Cafecito products are currently available as free tier. When paid services are introduced, applicable pricing, billing, renewal, cancellation, refund, tax, and additional contract terms will be presented before purchase.
 // @description Collections return `{data, pagination, meta}`. pagination contains `limit`, `num_results` (this page only), and `next_cursor`. Empty collections return HTTP 200 with `data: []`. Missing detail resources return HTTP 404. Errors return `{ "error": { "code", "message" } }`.
-// @description `content_type=post` is not a valid request filter. `post` may still appear on Article responses. Unknown or route-inapplicable query parameters return HTTP 400.
-// @description Backend authentication uses the `X-API-KEY` header (or other headers listed in `API_KEY`). `/health` does not require a key. Public clients send Bearer keys to the gateway, not this service.
+// @description General search requires q and limit. Article feeds support content-type and metadata filters. Precision depends on each route’s supported controls; semantic matching is imperfect and can miss relevant material or return irrelevant results. Available fields vary by record. Invalid documented values return HTTP 400; undocumented parameters may be ignored.
+// @description Public clients send Authorization: Bearer <api-key>.
 // @schemes 		https
 // @termsOfService https://cafecito.tech/docs/terms-of-use/
 // @contact.name 	Project Cafecito
@@ -20,16 +20,17 @@ package router
 import (
 	// "fmt" // Legacy route validation dependency.
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/soumitsalman/cafecito-api-platform/apis/beans/db"
+	"github.com/soumitsalman/cafecito-api-platform/apis/beans/search"
 	utils "github.com/soumitsalman/cafecito-api-platform/apis/shared"
 	"github.com/soumitsalman/cafecito-api-platform/apis/shared/embedding"
 
@@ -53,9 +54,10 @@ const (
 )
 
 type Configuration struct {
-	DB       *db.PGSack
-	Embedder embedding.Embedder
-	APIKeys  map[string]string
+	DB           *db.PGSack
+	Embedder     embedding.Embedder
+	APIKeys      map[string]string
+	SearchEngine *search.SearchEngine
 }
 
 type beanCollectionParams interface {
@@ -96,27 +98,6 @@ func (p *articleFilters) createFilters(c *gin.Context, r *Configuration) (*db.Be
 	return &filters, nil
 }
 
-func (p *articleSearchParams) createFilters(c *gin.Context, r *Configuration) (*db.BeanFilters, error) {
-	filters, _ := p.articleFeedParams.createFilters(c, r)
-	filters.IDs = p.IDs
-	filters.ExcludeIDs = p.ExcludeIDs
-	filters.URLs = p.URLs
-	filters.CreatedFrom = p.From
-	filters.CreatedTo = utils.NormalizeEndOfDay(p.To)
-	if err := p.vectorFilters.attachToFilters(c, r, filters); err != nil {
-		return nil, err
-	}
-	return filters, nil
-}
-
-func (p *articleFeedParams) createFilters(c *gin.Context, r *Configuration) (*db.BeanFilters, error) {
-	filters, _ := p.articleFilters.createFilters(c, r)
-	if err := p.vectorFilters.attachToFilters(c, r, filters); err != nil {
-		return nil, err
-	}
-	return filters, nil
-}
-
 func (p *linkedArticlesParams) createFilters(c *gin.Context, r *Configuration) (*db.BeanFilters, error) {
 	filters, _ := p.articleFilters.createFilters(c, r)
 	filters.CreatedFrom = p.From
@@ -124,37 +105,11 @@ func (p *linkedArticlesParams) createFilters(c *gin.Context, r *Configuration) (
 	return filters, nil
 }
 
-func (p *articleMentionsParams) createFilters(c *gin.Context, r *Configuration) (*db.MentionFilters, error) {
-	return &db.MentionFilters{
-		Platforms:    utils.NormalizeTexts(p.Platforms),
-		Forums:       utils.NormalizeTexts(p.Forums),
-		ObservedFrom: p.From,
-		ObservedTo:   utils.NormalizeEndOfDay(p.To),
-	}, nil
-}
-
-func (p *sourceSearchParams) createFilters(c *gin.Context, r *Configuration) (*db.SourceFilters, error) {
-	return &db.SourceFilters{
-		Q:       utils.NormalizeText(p.Q),
-		Domains: utils.NormalizeTexts(p.Domains),
-		IDs:     p.IDs,
-	}, nil
-}
-
-func (p *storySearchParams) createFilters(c *gin.Context, r *Configuration) (*db.ClusterFilters, error) {
-	filters, _ := p.articleFilters.createFilters(c, r)
-	filters.FullContent = false
-	filters.CreatedFrom = p.From
-	filters.CreatedTo = utils.NormalizeEndOfDay(p.To)
-	if err := p.vectorFilters.attachToFilters(c, r, filters); err != nil {
-		return nil, err
-	}
-	return &db.ClusterFilters{BeanFilters: *filters, MinBeanCount: p.MinArticleCount}, nil
-}
-
 func (p *vectorFilters) attachToFilters(c *gin.Context, config *Configuration, filters *db.BeanFilters) error {
-	q := strings.TrimSpace(p.Q)
-	if q != "" {
+	if q := prepareQuery(p.Q, filters.Entities, filters.Regions); q != "" {
+		if len(filters.Entities) > 0 || len(filters.Regions) > 0 {
+			q = fmt.Sprintf("%s | keywords: %s", q, strings.Join(append(filters.Entities, filters.Regions...), ", "))
+		}
 		filters.Embedding = config.Embedder.EmbedQuery(c.Request.Context(), q)
 		if len(filters.Embedding) == 0 {
 			return utils.NewAPIError(utils.API_ERROR_EMBEDDING_ERROR, API_ERROR_MSG_OUR_BAD)
@@ -188,23 +143,6 @@ func writeCollection[T any](c *gin.Context, items []T, limit int, next_cursor *d
 // writeDetail writes a typed detail envelope as JSON, or compact text when requested.
 func writeDetail[T any](c *gin.Context, item T) {
 	c.JSON(http.StatusOK, DetailResponse[T]{Data: item})
-}
-
-func writeStoryArticles(c *gin.Context, items []ArticleDocument, limit int, next_cursor *db.Cursor, story_id uuid.UUID) {
-	if items == nil {
-		items = []ArticleDocument{}
-	}
-	response := StoryArticleCollectionResponse{
-		Data:       items,
-		Pagination: Pagination{Limit: limit, NumResults: len(items)},
-		Meta:       StoryArticleMeta{StoryID: story_id, AsOf: time.Now().UTC()},
-	}
-	if next_cursor != nil {
-		if cur, err := next_cursor.Encode(); err == nil {
-			response.Pagination.NextCursor = &cur
-		}
-	}
-	c.JSON(http.StatusOK, response)
 }
 
 // writeError writes an APIError to the response.
@@ -245,272 +183,6 @@ func (r *Configuration) health(c *gin.Context) {
 	c.JSON(http.StatusOK, HealthResponse{Status: "alive"})
 }
 
-// searchArticles godoc
-// @Summary Search Articles
-// @Description Returns Articles matching an optional relevance query, exact Article IDs or URLs, and filters. Without q, results are newest first.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional relevance query." maxlength(512)
-// @Param score_threshold query number false "Optional relevance threshold used with q." minimum(0) maximum(1)
-// @Param ids query []string false "Exact Article UUIDs (CSV)." collectionFormat(csv)
-// @Param urls query []string false "Exact Article URLs (CSV)." collectionFormat(csv)
-// @Param content_type query string false "Filterable Article type. post is response-only and returns 400." Enums(blog,contract,earnings_report,enforcement_action,financial_report,lawsuit,news,official_statement,podcast,press_release,research_paper,site,technical_documentation,whitepaper)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param from query string false "UTC lower timestamp bound." format(date)
-// @Param to query string false "UTC upper timestamp bound." format(date)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} ArticleCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID searchArticles
-// @Router /articles/search [get]
-func (r *Configuration) searchArticles(c *gin.Context) {
-	var params articleSearchParams
-	filters, page_req, err := extractBeanFiltersAndPage(r, c, &params)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	page_out, err := r.DB.QueryBeans(c.Request.Context(), *filters, *page_req, db.BEAN_COLUMNS_WITH_SUMMARY)
-	if err != nil {
-		utils.LogError(err, "[ERROR] QueryBeans")
-		writeError(c, utils.NewAPIError(utils.API_ERROR_DB_ERROR, API_ERROR_MSG_OUR_BAD))
-		return
-	}
-	writeCollection(c, toArticleDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
-// getLatestArticles godoc
-// @Summary List latest Articles
-// @Description Returns Articles ordered newest first. Date bounds are not accepted.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional relevance query. Requires score_threshold greater than zero." maxlength(512)
-// @Param score_threshold query number false "Required when q is supplied." minimum(0) maximum(1)
-// @Param content_type query string false "Filterable Article type." Enums(blog,contract,earnings_report,enforcement_action,financial_report,lawsuit,news,official_statement,podcast,press_release,research_paper,site,technical_documentation,whitepaper)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} ArticleCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID getLatestArticles
-// @Router /articles/latest [get]
-func (r *Configuration) getLatestArticles(c *gin.Context) {
-	var params articleFeedParams
-	filters, page_req, err := extractBeanFiltersAndPage(r, c, &params)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	page_out, err := r.DB.QueryLatestBeans(c.Request.Context(), *filters, *page_req, db.BEAN_COLUMNS_WITH_SUMMARY)
-	if err != nil {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_DB_ERROR, API_ERROR_MSG_OUR_BAD))
-		return
-	}
-	writeCollection(c, toArticleDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
-// getTrendingArticles godoc
-// @Summary List trending Articles
-// @Description Returns attention-ranked Articles with trend metrics when available. Date bounds are not accepted.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional relevance query. Requires score_threshold greater than zero." maxlength(512)
-// @Param score_threshold query number false "Required when q is supplied." minimum(0) maximum(1)
-// @Param content_type query string false "Filterable Article type." Enums(blog,contract,earnings_report,enforcement_action,financial_report,lawsuit,news,official_statement,podcast,press_release,research_paper,site,technical_documentation,whitepaper)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} ArticleCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID getTrendingArticles
-// @Router /articles/trending [get]
-func (r *Configuration) getTrendingArticles(c *gin.Context) {
-	var params articleFeedParams
-	filters, page_req, err := extractBeanFiltersAndPage(r, c, &params)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	page_out, err := r.DB.QueryTrendingBeans(c.Request.Context(), *filters, *page_req, db.BEAN_COLUMNS_WITH_TREND)
-	if err != nil {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_DB_ERROR, API_ERROR_MSG_OUR_BAD))
-		return
-	}
-	writeCollection(c, toArticleDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
-// getLatestNews godoc
-// @Summary List latest news
-// @Description Returns news ordered newest first. Equivalent to /articles/latest?content_type=news. content_type and date bounds are not accepted.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional relevance query. Requires score_threshold greater than zero." maxlength(512)
-// @Param score_threshold query number false "Required when q is supplied." minimum(0) maximum(1)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} ArticleCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID getLatestNews
-// @Router /news/latest [get]
-func (r *Configuration) getLatestNews(c *gin.Context) {
-	if _, present := c.GetQuery("content_type"); present {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_INVALID_REQUEST, API_ERROR_MSG_UNSUPPORTED_QUERY_PARAMETER+"content_type"))
-		return
-	}
-	q := c.Request.URL.Query()
-	q.Set("content_type", "news")
-	c.Request.URL.RawQuery = q.Encode()
-	r.getLatestArticles(c)
-}
-
-// getTrendingNews godoc
-// @Summary List trending news
-// @Description Returns attention-ranked news with trend metrics when available. Equivalent to /articles/trending?content_type=news. content_type and date bounds are not accepted.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional relevance query. Requires score_threshold greater than zero." maxlength(512)
-// @Param score_threshold query number false "Required when q is supplied." minimum(0) maximum(1)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} ArticleCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID getTrendingNews
-// @Router /news/trending [get]
-func (r *Configuration) getTrendingNews(c *gin.Context) {
-	if _, present := c.GetQuery("content_type"); present {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_INVALID_REQUEST, API_ERROR_MSG_UNSUPPORTED_QUERY_PARAMETER+"content_type"))
-		return
-	}
-	q := c.Request.URL.Query()
-	q.Set("content_type", "news")
-	c.Request.URL.RawQuery = q.Encode()
-	r.getTrendingArticles(c)
-}
-
-// getTopHeadlines is the B04 GET /news/top-headlines target scaffold.
-// Primary difference between getTrendingArticles and getTopHeadlines is the window of time (last 48 hours) and content type (news).
-// getTopHeadlines is always fixed within the last 48 hours and `news` content type. The returned news are created and trending in the last 48 hours.
-// The result excludes content unless explicitly requested.
-// getTopHeadlines godoc
-// @Summary List top headlines
-// @Description Returns news headlines from the recent 48-hour window. content_type and date bounds are not accepted.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional relevance query. Requires score_threshold greater than zero." maxlength(512)
-// @Param score_threshold query number false "Required when q is supplied." minimum(0) maximum(1)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} ArticleCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID getTopHeadlines
-// @Router /news/top-headlines [get]
-func (r *Configuration) getTopHeadlines(c *gin.Context) {
-	var params articleFeedParams
-	filters, page_req, err := extractBeanFiltersAndPage(r, c, &params)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	filters.CreatedFrom = time.Now().AddDate(0, 0, -2)
-	filters.ObservedFrom = time.Now().AddDate(0, 0, -2)
-	filters.Kind = "news"
-
-	page_out, err := r.DB.QueryTrendingBeans(c.Request.Context(), *filters, *page_req, db.BEAN_COLUMNS_WITH_HEADLINE)
-	if err != nil {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_DB_ERROR, API_ERROR_MSG_OUR_BAD))
-		return
-	}
-	writeCollection(c, toArticleDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
 // in routes.go — replaces the broken getBeanFiltersAndPage
 func extractBeanFiltersAndPage[P beanCollectionParams](r *Configuration, c *gin.Context, p P) (*db.BeanFilters, *db.PageRequest, error) {
 	if err := p.shouldBind(c); err != nil {
@@ -527,420 +199,8 @@ func extractBeanFiltersAndPage[P beanCollectionParams](r *Configuration, c *gin.
 	return filters, page_req, nil
 }
 
-// getArticle godoc
-// @Summary Get an Article
-// @Description Returns one Article selected by UUID. Set full_content=true to request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param id path string true "Article UUID." format(uuid)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Success 200 {object} ArticleDetailResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @Failure 404 {object} ErrorResponse "Article not found"
-// @ID getArticle
-// @Router /articles/{id} [get]
-func (r *Configuration) getArticle(c *gin.Context) {
-	var params articleDetailParams
-	if err := params.shouldBind(c); err != nil {
-		writeError(c, err)
-		return
-	}
-	bean, err := r.DB.GetBean(c.Request.Context(), params.ID, params.FullContent)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	writeDetail(c, *toArticleDetail(&bean))
-}
-
-// getSimilarArticles godoc
-// @Summary List related Articles
-// @Description Returns related Articles for an Article UUID, ordered newest first. It is not a relevance-ranked search route.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param id path string true "Article UUID." format(uuid)
-// @Param content_type query string false "Filterable Article type. post is response-only and returns 400." Enums(blog,contract,earnings_report,enforcement_action,financial_report,lawsuit,news,official_statement,podcast,press_release,research_paper,site,technical_documentation,whitepaper)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param from query string false "UTC lower timestamp bound." format(date)
-// @Param to query string false "UTC upper timestamp bound." format(date)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} ArticleCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @Failure 404 {object} ErrorResponse "Article not found"
-// @ID getSimilarArticles
-// @Router /articles/{id}/similar [get]
-func (r *Configuration) getSimilarArticles(c *gin.Context) {
-	var params linkedArticlesParams
-	filters, page_req, err := extractBeanFiltersAndPage(r, c, &params)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-
-	page_out, err := r.DB.QuerySimilarBeans(c.Request.Context(), params.ID, *filters, *page_req, db.BEAN_COLUMNS_WITH_SUMMARY)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	writeCollection(c, toArticleDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
-// getArticleMentions godoc
-// @Summary List Article mentions
-// @Description Returns external platform or forum observations for an Article UUID, ordered by observation time.
-// @Tags Articles
-// @Security BackendAPIKey
-// @Produce json
-// @Param id path string true "Article UUID." format(uuid)
-// @Param platforms query []string false "Mention platforms (CSV)." collectionFormat(csv)
-// @Param forums query []string false "Mention forums (CSV)." collectionFormat(csv)
-// @Param from query string false "UTC lower observation timestamp." format(date)
-// @Param to query string false "UTC upper observation timestamp." format(date)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} MentionCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @Failure 404 {object} ErrorResponse "Article not found"
-// @ID getArticleMentions
-// @Router /articles/{id}/mentions [get]
-func (r *Configuration) getArticleMentions(c *gin.Context) {
-	var params articleMentionsParams
-	if err := params.shouldBind(c); err != nil {
-		writeError(c, err)
-		return
-	}
-	page_req, err := params.createPageRequest(c, r)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	filters, err := params.createFilters(c, r)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	page_out, err := r.DB.QueryMentions(c.Request.Context(), params.ID, *filters, *page_req)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	writeCollection(c, toMentionDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
-// getSources godoc
-// @Summary List Sources
-// @Description Returns publisher Sources. q matches the beginning of Source metadata; domains narrows results.
-// @Tags Sources
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional Source prefix query." maxlength(512)
-// @Param ids query []string false "Source ids (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains (CSV)." collectionFormat(csv)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} SourceCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID listSources
-// @Router /sources [get]
-func (r *Configuration) getSources(c *gin.Context) {
-	var params sourceSearchParams
-	if err := params.shouldBind(c); err != nil {
-		writeError(c, err)
-		return
-	}
-	page_req, err := params.createPageRequest(c, r)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	filters, err := params.createFilters(c, r)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	page_out, err := r.DB.QuerySources(c.Request.Context(), *filters, *page_req, db.SOURCE_COLUMNS_BASE)
-	if err != nil {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_DB_ERROR, API_ERROR_MSG_OUR_BAD))
-		return
-	}
-	writeCollection(c, toSourceDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
-// getSource godoc
-// @Summary Get a Source
-// @Description Returns one publisher Source selected by UUID.
-// @Tags Sources
-// @Security BackendAPIKey
-// @Produce json
-// @Param id path string true "Source UUID." format(uuid)
-// @Success 200 {object} SourceDetailResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @Failure 404 {object} ErrorResponse "Source not found"
-// @ID getSource
-// @Router /sources/{id} [get]
-func (r *Configuration) getSource(c *gin.Context) {
-	var params sourceDetailParams
-	if err := params.shouldBind(c); err != nil {
-		writeError(c, err)
-		return
-	}
-
-	source, err := r.DB.GetSource(c.Request.Context(), params.ID)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	writeDetail(c, toSourceDocument(&source))
-}
-
-// getEntities godoc
-// @Summary List entity labels
-// @Description Lists values accepted by the corresponding Article filter.
-// @Tags Discovery
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional case-insensitive prefix query." maxlength(512)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} TagCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID listEntities
-// @Router /entities [get]
-func (r *Configuration) getEntities(c *gin.Context) {
-	getTags(r, c, "entities", "entity")
-}
-
-// getRegions godoc
-// @Summary List region labels
-// @Description Lists values accepted by the corresponding Article filter.
-// @Tags Discovery
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional case-insensitive prefix query." maxlength(512)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} TagCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID listRegions
-// @Router /regions [get]
-func (r *Configuration) getRegions(c *gin.Context) {
-	getTags(r, c, "regions", "region")
-}
-
-// getCategories godoc
-// @Summary List category labels
-// @Description Lists values accepted by the corresponding Article filter.
-// @Tags Discovery
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional case-insensitive prefix query." maxlength(512)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} TagCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID listCategories
-// @Router /categories [get]
-func (r *Configuration) getCategories(c *gin.Context) {
-	getTags(r, c, "categories", "category")
-}
-
-// getSentiments godoc
-// @Summary List sentiment labels
-// @Description Lists values accepted by the corresponding Article filter.
-// @Tags Discovery
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional case-insensitive prefix query." maxlength(512)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} TagCollectionResponse
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID listSentiments
-// @Router /sentiments [get]
-func (r *Configuration) getSentiments(c *gin.Context) {
-	getTags(r, c, "sentiments", "sentiment")
-}
-
-func getTags(r *Configuration, c *gin.Context, db_tag_type string, response_tag_type string) {
-	var params tagListParams
-	if err := params.shouldBind(c); err != nil {
-		writeError(c, err)
-		return
-	}
-	page, err := params.createPageRequest(c, r)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-
-	page_out, err := r.DB.QueryTags(c.Request.Context(), strings.ToLower(strings.TrimSpace(params.Q)), db_tag_type, *page)
-	if err != nil {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_DB_ERROR, API_ERROR_MSG_OUR_BAD))
-		return
-	}
-	writeCollection(c, toTagDocuments(page_out.Items, response_tag_type), page.Limit, page_out.NextCursor)
-}
-
-// getStories godoc
-// @Summary List Stories
-// @Description Returns Stories identified by stable UUIDs. Use Story filters to narrow coverage; a Story collection does not include every member Article.
-// @Tags Stories
-// @Security BackendAPIKey
-// @Produce json
-// @Param q query string false "Optional Story relevance query." maxlength(512)
-// @Param score_threshold query number false "Optional Story relevance threshold; requires q." minimum(0) maximum(1)
-// @Param content_type query string false "Filterable Article type. post is response-only and returns 400." Enums(blog,contract,earnings_report,enforcement_action,financial_report,lawsuit,news,official_statement,podcast,press_release,research_paper,site,technical_documentation,whitepaper)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param min_article_count query int false "Minimum Story Article count. Default 2." default(2) minimum(2)
-// @Param from query string false "UTC lower publication timestamp." format(date)
-// @Param to query string false "UTC upper publication timestamp." format(date)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} StoryCollectionResponse "Story collection envelope"
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @ID listStories
-// @Router /stories [get]
-func (r *Configuration) getStories(c *gin.Context) {
-	var params storySearchParams
-	if err := params.shouldBind(c); err != nil {
-		writeError(c, err)
-		return
-	}
-	page_req, err := params.createPageRequest(c, r)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	filters, err := params.createFilters(c, r)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-
-	page_out, err := r.DB.QueryClusters(c.Request.Context(), *filters, *page_req)
-	if err != nil {
-		writeError(c, utils.NewAPIError(utils.API_ERROR_DB_ERROR, API_ERROR_MSG_OUR_BAD))
-		return
-	}
-	writeCollection(c, toStoryDocuments(page_out.Items), page_req.Limit, page_out.NextCursor)
-}
-
-// getStory godoc
-// @Summary Get a Story
-// @Description Returns one Story selected by its stable UUID, including a link to its paginated member Articles.
-// @Tags Stories
-// @Security BackendAPIKey
-// @Produce json
-// @Param id path string true "Story UUID." format(uuid)
-// @Success 200 {object} StoryDetailResponse "Story detail envelope"
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @Failure 404 {object} ErrorResponse "Story not found"
-// @ID getStory
-// @Router /stories/{id} [get]
-func (r *Configuration) getStory(c *gin.Context) {
-	var params itemIDParams
-	if err := params.shouldBind(c); err != nil {
-		writeError(c, err)
-		return
-	}
-	story, err := r.DB.GetCluster(c.Request.Context(), params.ID, db.BeanFilters{})
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	writeDetail(c, toStoryDetail(&story))
-}
-
-// getStoryArticles godoc
-// @Summary List Story Articles
-// @Description Returns the member Articles for one stable Story UUID. Article filters narrow the returned members.
-// @Tags Stories
-// @Security BackendAPIKey
-// @Produce json
-// @Param id path string true "Story UUID." format(uuid)
-// @Param content_type query string false "Filterable Article type. post is response-only and returns 400." Enums(blog,contract,earnings_report,enforcement_action,financial_report,lawsuit,news,official_statement,podcast,press_release,research_paper,site,technical_documentation,whitepaper)
-// @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
-// @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
-// @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)
-// @Param exclude_domains query []string false "Source domains to exclude (CSV)." collectionFormat(csv)
-// @Param authors query []string false "Author text filters (CSV)." collectionFormat(csv)
-// @Param categories query []string false "Category values (CSV)." collectionFormat(csv)
-// @Param exclude_categories query []string false "Excluded category values (CSV)." collectionFormat(csv)
-// @Param regions query []string false "Region values (CSV)." collectionFormat(csv)
-// @Param entities query []string false "Entity values (CSV)." collectionFormat(csv)
-// @Param sentiments query []string false "Sentiment values (CSV)." collectionFormat(csv)
-// @Param tags query []string false "Normalized tag terms (CSV)." collectionFormat(csv)
-// @Param languages query []string false "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code." collectionFormat(csv)
-// @Param from query string false "UTC lower publication timestamp." format(date)
-// @Param to query string false "UTC upper publication timestamp." format(date)
-// @Param full_content query bool false "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy." default(false)
-// @Param limit query int false "Maximum records per page. Default 20, max 100." default(20) minimum(1) maximum(100)
-// @Param cursor query string false "Opaque continuation token from pagination.next_cursor. Send it unchanged."
-// @Success 200 {object} StoryArticleCollectionResponse "Story Article collection envelope"
-// @Failure 400 {object} ErrorResponse "Invalid parameters"
-// @Failure 500 {object} ErrorResponse "Service unavailable"
-// @Failure 404 {object} ErrorResponse "Story not found"
-// @ID listStoryArticles
-// @Router /stories/{id}/articles [get]
-func (r *Configuration) getStoryArticles(c *gin.Context) {
-	var params linkedArticlesParams
-	filters, page_req, err := extractBeanFiltersAndPage(r, c, &params)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-
-	page_out, err := r.DB.QueryClusterMembers(c.Request.Context(), params.ID, *filters, *page_req, db.BEAN_COLUMNS_WITH_SUMMARY)
-	if err != nil {
-		writeError(c, err)
-		return
-	}
-	writeStoryArticles(c, toArticleDocuments(page_out.Items), page_req.Limit, page_out.NextCursor, params.ID)
-}
-
-func NewRouter(db *db.PGSack, embedder embedding.Embedder, api_keys map[string]string, responseCaches ...*utils.ResponseCache) *gin.Engine {
-	config := &Configuration{
-		DB:       db,
-		Embedder: embedder,
-		APIKeys:  api_keys,
-	}
+func NewRouter(db *db.PGSack, embedder embedding.Embedder, api_keys map[string]string, search_engine *search.SearchEngine, responseCaches ...*utils.ResponseCache) *gin.Engine {
+	config := &Configuration{DB: db, Embedder: embedder, APIKeys: api_keys, SearchEngine: search_engine}
 
 	router := gin.New()
 	// JSON logs and recovery using zerolog
@@ -971,6 +231,10 @@ func NewRouter(db *db.PGSack, embedder embedding.Embedder, api_keys map[string]s
 	protected := router.Group("/")
 	protected.Use(config.apiKeyMiddleware)
 
+	// GENERIC SEARCH routes
+	protected.GET("/search", responseCache.Wrap(config.search))
+	// protected.GET("/:content_type/search", responseCache.Wrap(config.searchByContentType))
+
 	// TAGS discovery routes
 	// protected.GET("/tags", config.getTags)
 	protected.GET("/categories", responseCache.Wrap(config.getCategories))
@@ -982,23 +246,26 @@ func NewRouter(db *db.PGSack, embedder embedding.Embedder, api_keys map[string]s
 	protected.GET("/sources", responseCache.Wrap(config.getSources))
 	protected.GET("/sources/:id", responseCache.Wrap(config.getSource))
 
-	// ARTICLES routes
-	protected.GET("/articles/search", responseCache.Wrap(config.searchArticles))
+	// INDEXED NEWS routes
+	inject_content_type := func(c *gin.Context) {
+		q := c.Request.URL.Query()
+		q.Set("content_type", "news")
+		c.Request.URL.RawQuery = q.Encode()
+		c.Next()
+	}
+	protected.GET("/news/top-headlines", inject_content_type, responseCache.Wrap(config.getTopHeadlines))
+	protected.GET("/news/latest", inject_content_type, responseCache.Wrap(config.getLatestArticles))
+	protected.GET("/news/trending", inject_content_type, responseCache.Wrap(config.getTrendingArticles))
+
+	// INDEXED ARTICLES routes
 	protected.GET("/articles/latest", responseCache.Wrap(config.getLatestArticles))
 	protected.GET("/articles/trending", responseCache.Wrap(config.getTrendingArticles))
 	protected.GET("/articles/:id", responseCache.Wrap(config.getArticle))
 	protected.GET("/articles/:id/similar", responseCache.Wrap(config.getSimilarArticles))
 	protected.GET("/articles/:id/mentions", responseCache.Wrap(config.getArticleMentions))
 
-	// HEADLINES routes
-	protected.GET("/news/top-headlines", responseCache.Wrap(config.getTopHeadlines))
-	protected.GET("/news/latest", responseCache.Wrap(config.getLatestNews))
-	protected.GET("/news/trending", responseCache.Wrap(config.getTrendingNews))
-
-	// STORIES routes. Wildcard captures URL-like story IDs (slashes); trailing /articles is membership.
+	// INDEXXED STORIES routes. Wildcard captures URL-like story IDs (slashes); trailing /articles is membership.
 	protected.GET("/stories", responseCache.Wrap(config.getStories))
-	// protected.GET("/stories/latest", config.getStories)
-	// protected.GET("/stories/trending", config.getStories)
 	protected.GET("/stories/:id", responseCache.Wrap(config.getStory))
 	protected.GET("/stories/:id/articles", responseCache.Wrap(config.getStoryArticles))
 

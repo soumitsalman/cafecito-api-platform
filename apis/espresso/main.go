@@ -37,7 +37,7 @@ func run() error {
 		return cache_err
 	}
 
-	conn_str := config.GetEnv("PG_CONNECTION_STRING", "", true)
+	conn_str := config.GetEnv("ESPRESSODB_CONNECTION_STRING", "", true)
 	cupboard := db.NewCupboard(ctx, conn_str)
 	defer cupboard.Close()
 

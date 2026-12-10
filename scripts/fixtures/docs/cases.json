@@ -91,7 +91,7 @@
       "check": "generated",
       "dir": "generated-missing-pages",
       "requireGenerated": true,
-      "expect": "generated output missing required page /products/beans"
+      "expect": "generated output missing required page /products/beans/search"
     }
   ]
 }

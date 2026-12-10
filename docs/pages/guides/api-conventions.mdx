@@ -1,10 +1,9 @@
 ---
+title: "API Conventions"
 description: Canonical authentication, pagination, dates, errors, retries, and query validation for Cafecito REST APIs and MCPs.
 ---
 
 import { Button } from "zudoku/ui/Button";
-
-# API Conventions
 
 Use this page to implement a shared HTTP client. Product pages describe resources and filters; this page is the shared transport contract.
 
@@ -29,15 +28,15 @@ One key works across live REST APIs and MCP servers. Store the key in an environ
 
 ## Query validation
 
-Unknown or route-inapplicable query parameters are **rejected** with HTTP `400` and the ErrorResponse envelope below. Malformed UUIDs, malformed cursors, and out-of-range `limit` values are rejected with HTTP `400` as well.
+Invalid documented values return HTTP `400`. Unknown parameters may be ignored on Beans routes; never rely on an undocumented field to constrain results. Malformed cursors are rejected on routes that support continuation. Beans general search does not support cursor continuation.
 
 Use only the parameters listed for that route in the [Beans](/api/beans) or [Espresso](/api/espresso) reference.
 
 ## Pagination
 
-Products paginate collections with `limit` (default `20`, maximum `100`) and an opaque `cursor`. `pagination.num_results` is the count **in this page**, not a total match count. When `pagination.next_cursor` is non-null, send that exact string as the next request `cursor` on the same route with the same filters. Do not decode, modify, sort, or synthesize tokens.
+Paginated feeds and collections use `limit` (default `20`, maximum `100`) and an opaque `cursor`. `pagination.num_results` is the count **in this page**, not a total match count. When `pagination.next_cursor` is non-null, send that exact string as the next request `cursor` on the same route with the same filters. Do not decode, modify, sort, or synthesize tokens.
 
-Empty collections are HTTP `200` with `data: []`. Missing detail resources are HTTP `404`.
+Beans Search is a single best-effort batch with `next_cursor: null`; it does not guarantee continuation. Empty collections are HTTP `200` with `data: []`. Missing detail resources are HTTP `404`.
 
 ### Collection envelope
 
@@ -125,7 +124,11 @@ Successful collections never use `204` for empty results.
 
 | Job | Product |
 | --- | --- |
-| Publisher articles, stories, mentions, available full content | Beans |
+| General search, focused Articles, Stories, mentions, available text | Beans |
 | Market events, signals, evidence | Espresso |
 
 MCP tool catalogs and product overviews cover route selection. Shared client wrappers live on [Reusable clients](/guides/client-patterns).
+
+## Beans Search batches
+
+Beans Search requires `q` and an explicit `limit`. It supports domain and date controls plus language, region, and entity hints; these are distinct from Article filters. Search records use canonical URLs, contain no Article UUIDs, and always return `pagination.next_cursor: null`. See the [search guide](/products/beans/search).

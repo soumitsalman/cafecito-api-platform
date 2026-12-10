@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/pgvector/pgvector-go"
@@ -13,9 +15,10 @@ import (
 	datautils "github.com/soumitsalman/data-utils"
 )
 
+// beans table columns
 const (
 	_BEAN_COLUMNS_SUMMARY      = "summary"
-	_BEAN_COLUMNS_CONTENT      = "CASE WHEN restricted_content THEN NULL ELSE content END AS content"
+	_BEAN_COLUMNS_CONTENT      = "content" // "CASE WHEN restricted_content THEN NULL ELSE content END AS content" <-- use this
 	_BEAN_COLUMNS_TREND        = "likes, comments, mentions, subscribers, related, trend_score"
 	BEAN_COLUMNS_PREVIEW       = "id, url, created, title, source_id, base_url, domain_name, site_name, favicon, cluster_id"
 	BEAN_COLUMNS_WITH_HEADLINE = "id, url, kind, created, author, image_url, language, categories, sentiments, entities, regions, ideology, title, source_id, base_url, domain_name, site_name, cluster_id"
@@ -24,39 +27,44 @@ const (
 	BEAN_COLUMNS_ALL           = BEAN_COLUMNS_WITH_TREND + ", " + _BEAN_COLUMNS_CONTENT
 )
 
+// source table columns
 const (
 	SOURCE_COLUMNS_BASE = "id, base_url, domain_name, site_name"
 	SOURCE_COLUMNS_ALL  = SOURCE_COLUMNS_BASE + ", description, favicon, rss_feed"
 )
 
+// sort expressions
 const (
-	SORT_RECENT   = "created"
-	SORT_TRENDING = "trend_score"
-	SORT_RELEVANT = "distance"
+	_SORT_RECENT   = "ORDER BY created DESC, id DESC"
+	_SORT_TRENDING = "ORDER BY trend_score DESC, id DESC"
+	_SORT_RELEVANT = "ORDER BY distance ASC, id ASC"
 )
 
+const (
+	_LATEST_BEANS   = "latest_beans_view"
+	_TRENDING_BEANS = "trending_beans_view"
+)
+
+// error constants
 var (
 	NonExistentIDError = errors.New("Item with this ID does not exist")
 	DBError            = errors.New("Database or query error")
 )
 
-// finalizePage trims to limit and encodes a next cursor from the last returned row when more rows exist.
-// A non-positive limit returns every row and no next cursor (unbounded callers).
-func finalizePage[T any](rows []T, limit int, cursor_of func(item T) *Cursor) Page[T] {
-	if limit <= 0 {
-		return Page[T]{Items: rows}
+type PGSack struct {
+	db *pgxpool.Pool
+}
+
+func NewPGSack(ctx context.Context, connString string) *PGSack {
+	db, err := utils.NewConnection(ctx, connString)
+	utils.NoError(err)
+	return &PGSack{db: db}
+}
+
+func (p *PGSack) Close() {
+	if p != nil && p.db != nil {
+		p.db.Close()
 	}
-	items := rows
-	has_next := false
-	if len(rows) > limit {
-		items = rows[:limit]
-		has_next = true
-	}
-	var next *Cursor
-	if has_next && len(items) > 0 {
-		next = cursor_of(items[len(items)-1])
-	}
-	return Page[T]{Items: items, NextCursor: next}
 }
 
 func buildSelect(columns string, full_content bool) string {
@@ -168,110 +176,220 @@ func buildScalarWhere(filters *BeanFilters) ([]string, pgx.NamedArgs) {
 	return where, params
 }
 
-// buildScalarOrderQuery constructs the query for latest and trending beans
-// table: latest_beans_view or trending_beans_view or aggregated_beans_view.
-// sort: Present in page.Cursor.Sort. page must have a cursor and a valid sort value or else the query will fail
-// if filters.Embedding is present, then filter.Distance must be present. Default/not-assigned value = 0.0, returns exact match
-func buildScalarOrderQuery(table string, filters *BeanFilters, page *PageRequest, order string, select_columns string) (string, pgx.NamedArgs) {
+// NOTE: temporarily disabled
+// // buildScalarOrderQuery constructs the query for latest and trending beans
+// // table: latest_beans_view or trending_beans_view or aggregated_beans_view.
+// // sort: Present in page.Cursor.Sort. page must have a cursor and a valid sort value or else the query will fail
+// // if filters.Embedding is present, then filter.Distance must be present. Default/not-assigned value = 0.0, returns exact match
+// func buildScalarOrderQuery(table string, filters *BeanFilters, page *PageRequest, order string, select_columns string) (string, pgx.NamedArgs) {
+// 	where, params := buildScalarWhere(filters)
+// 	if len(filters.Embedding) > 0 {
+// 		where = append(where, "embedding <=> @embedding <= @distance")
+// 		params["embedding"] = pgvector.NewVector(filters.Embedding)
+// 		params["distance"] = filters.Distance
+// 	}
+
+// 	order_by := ""
+// 	switch order {
+// 	case SORT_TRENDING:
+// 		order_by = "trend_score DESC, id DESC"
+// 		if page.Cursor != nil && page.Cursor.ID != uuid.Nil {
+// 			where = append(where, "(trend_score, id) < (@cursor_value, @cursor_id)")
+// 			params["cursor_value"] = page.Cursor.TrendScore
+// 			params["cursor_id"] = page.Cursor.ID
+// 		}
+// 	case SORT_RECENT:
+// 		order_by = "created DESC, id DESC"
+// 		if page.Cursor != nil && page.Cursor.ID != uuid.Nil {
+// 			where = append(where, "(created, id) < (@cursor_value, @cursor_id)")
+// 			params["cursor_value"] = page.Cursor.Created
+// 			params["cursor_id"] = page.Cursor.ID
+// 		}
+// 	default:
+// 		return "", pgx.NamedArgs{}
+// 	}
+
+// 	where_expr := ""
+// 	if len(where) > 0 {
+// 		where_expr = "WHERE " + strings.Join(where, " AND ")
+// 	}
+// 	limit_expr := ""
+// 	if page.Limit > 0 {
+// 		params["limit"] = page.Limit + 1
+// 		limit_expr = "LIMIT @limit"
+// 	}
+
+// 	query := fmt.Sprintf(`
+// 		SELECT %s -- columns
+// 		FROM %s -- latest_beans_view or trending_beans_view or aggregated_beans_view
+// 		%s -- WHERE
+// 		ORDER BY %s -- order by created DESC, id DESC or trend_score DESC, id DESC
+// 		%s`,
+// 		buildSelect(select_columns, filters.FullContent),
+// 		table,
+// 		where_expr,
+// 		order_by,
+// 		limit_expr,
+// 	)
+// 	return query, params
+// }
+
+// NOTE: temporarily disabled
+// // buildKNNSearchQuery constructs the vector (semantic) search query for both latest and trending beans
+// // table: latest_beans_view or trending_beans_view or aggregated_beans_view with cosine distance CTE.
+// // filters.Embedding, filters.Limit must be present. filters.Distance will be considered only if > 0.0
+// func buildKNNSearchQuery(table string, filters *BeanFilters, page *PageRequest, columns string) (string, pgx.NamedArgs) {
+// 	where, params := buildScalarWhere(filters)
+// 	if page.Cursor != nil && !page.Cursor.IsZero() {
+// 		where = append(where, "(embedding <=> @embedding, id) > (@cursor_distance, @cursor_id)")
+// 		params["cursor_distance"] = page.Cursor.Distance
+// 		params["cursor_id"] = page.Cursor.ID
+// 	}
+// 	inner_where_expr := ""
+// 	if len(where) > 0 {
+// 		inner_where_expr = "WHERE " + strings.Join(where, " AND ")
+// 	}
+// 	outer_where_expr := ""
+// 	if filters.Distance > 0 {
+// 		outer_where_expr = "WHERE distance <= @distance"
+// 		params["distance"] = filters.Distance
+// 	}
+// 	params["embedding"] = pgvector.NewVector(filters.Embedding)
+// 	params["candidate_limit"] = searchCandidateLimit(page.Limit)
+// 	params["limit"] = page.Limit + 1
+
+// 	query := fmt.Sprintf(`
+// 		WITH nearest_results AS MATERIALIZED (
+// 			SELECT *, embedding <=> @embedding AS distance
+// 			FROM %s	-- latest_beans_view or trending_beans_view or aggregated_beans_view
+// 			%s -- WHERE inner
+// 			ORDER BY distance ASC
+// 			LIMIT @candidate_limit
+// 		)
+// 		SELECT %s, distance FROM nearest_results
+// 		%s
+// 		ORDER BY distance ASC, id ASC
+// 		LIMIT @limit`,
+// 		table,
+// 		inner_where_expr,
+// 		buildSelect(columns, filters.FullContent),
+// 		outer_where_expr,
+// 	)
+// 	return query, params
+// }
+
+// # LESSIONS LEARNED:
+// For vector search, making precision query on distance based filtering is intolerably expensive.
+// Instead, larger vector limit on ORDER BY is faster and reduces the precision gap
+// It is important to put cursor check before vector search to already remove larger set to increase precision
+//
+// These two shapes return essentially the same rows (same ids, urls, and next cursors)
+// for /articles/latest?languages=en&q=semiconductor+supply+pressure&from=2026-11-01
+// across 3 cursor pages, at limit=5&score_threshold=.65 and limit=20&score_threshold=0.6.
+//
+//	-- filter first, then distance
+//	WITH filtered AS (
+//		SELECT id, embedding
+//		FROM latest_beans_view
+//		WHERE created >= @created_from AND language = ANY(@languages)
+//	),
+//	selected AS (
+//		SELECT id, (embedding <=> @embedding) AS distance
+//		FROM filtered
+//		ORDER BY distance ASC
+//		LIMIT @vector_limit
+//	)
+//	SELECT ... FROM latest_beans_view
+//	WHERE id IN (SELECT id FROM selected WHERE distance <= @distance)
+//	ORDER BY created DESC, id DESC
+//	LIMIT @limit
+//
+//	-- filters and distance in one scan
+//	WITH selected AS (
+//		SELECT id, (embedding <=> @embedding) AS distance
+//		FROM latest_beans_view
+//		WHERE created >= @created_from AND language = ANY(@languages)
+//		ORDER BY distance ASC
+//		LIMIT @vector_limit
+//	)
+//	SELECT ... FROM latest_beans_view
+//	WHERE id IN (SELECT id FROM selected WHERE distance <= @distance)
+//	ORDER BY created DESC, id DESC
+//	LIMIT @limit
+func buildBeansQuery(table_expr string, filters *BeanFilters, page *PageRequest, order_expr string, columns string) (string, pgx.NamedArgs) {
+	columns_expr, scalar_where_expr := buildSelect(columns, filters.FullContent), ""
 	where, params := buildScalarWhere(filters)
+	if page.Cursor != nil && page.Cursor.ID != uuid.Nil {
+		switch order_expr {
+		case _SORT_TRENDING:
+			where = append(where, "(trend_score, id) < (@cursor_trend_score, @cursor_id)")
+			params["cursor_trend_score"] = page.Cursor.TrendScore
+			params["cursor_id"] = page.Cursor.ID
+		case _SORT_RECENT:
+			where = append(where, "(created, id) < (@cursor_created, @cursor_id)")
+			params["cursor_created"] = page.Cursor.Created
+			params["cursor_id"] = page.Cursor.ID
+		}
+	}
+	if len(where) > 0 {
+		scalar_where_expr = "WHERE " + strings.Join(where, " AND ")
+	}
+	params["limit"] = page.Limit + 1
+	// default scalar query
+	query := fmt.Sprintf(`
+		SELECT %s
+		FROM %s
+		%s -- WHERE
+		%s -- ORDER BY
+		LIMIT @limit`,
+		columns_expr,
+		table_expr,
+		scalar_where_expr,
+		order_expr,
+	)
+
+	// update query if embedding is present
+	// BUG: it will choose top N matches after scalar filters. This might leave out some recent matches if they are not in top N. larger_vector limit helps
 	if len(filters.Embedding) > 0 {
-		where = append(where, "embedding <=> @embedding <= @distance")
 		params["embedding"] = pgvector.NewVector(filters.Embedding)
 		params["distance"] = filters.Distance
-	}
-
-	order_by := ""
-	switch order {
-	case SORT_TRENDING:
-		order_by = "trend_score DESC, id DESC"
-		if page.Cursor != nil && page.Cursor.ID != uuid.Nil {
-			where = append(where, "(trend_score, id) < (@cursor_value, @cursor_id)")
-			params["cursor_value"] = page.Cursor.TrendScore
-			params["cursor_id"] = page.Cursor.ID
+		params["vector_limit"] = articleVectorSearchLimit(page.Limit) // this needs be larger than limit to ensure we get enough candidates
+		vector_where_expr := ""
+		if filters.Distance > 0 {
+			vector_where_expr = "WHERE distance <= @distance"
+			params["distance"] = filters.Distance
 		}
-	case SORT_RECENT:
-		order_by = "created DESC, id DESC"
-		if page.Cursor != nil && page.Cursor.ID != uuid.Nil {
-			where = append(where, "(created, id) < (@cursor_value, @cursor_id)")
-			params["cursor_value"] = page.Cursor.Created
-			params["cursor_id"] = page.Cursor.ID
-		}
-	default:
-		return "", pgx.NamedArgs{}
-	}
-
-	where_expr := ""
-	if len(where) > 0 {
-		where_expr = "WHERE " + strings.Join(where, " AND ")
-	}
-	limit_expr := ""
-	if page.Limit > 0 {
-		params["limit"] = page.Limit + 1
-		limit_expr = "LIMIT @limit"
-	}
-
-	query := fmt.Sprintf(`
-		SELECT %s -- columns
-		FROM %s -- latest_beans_view or trending_beans_view or aggregated_beans_view
-		%s -- WHERE
-		ORDER BY %s -- order by created DESC, id DESC or trend_score DESC, id DESC
-		%s`,
-		buildSelect(select_columns, filters.FullContent),
-		table,
-		where_expr,
-		order_by,
-		limit_expr,
-	)
-	return query, params
-}
-
-// buildKNNSearchQuery constructs the vector (semantic) search query for both latest and trending beans
-// table: latest_beans_view or trending_beans_view or aggregated_beans_view with cosine distance CTE.
-// filters.Embedding, filters.Limit must be present. filters.Distance will be considered only if > 0.0
-func buildKNNSearchQuery(table string, filters *BeanFilters, page *PageRequest, columns string) (string, pgx.NamedArgs) {
-	where, params := buildScalarWhere(filters)
-	if page.Cursor != nil && !page.Cursor.IsZero() {
-		where = append(where, "(embedding <=> @embedding, id) > (@cursor_distance, @cursor_id)")
-		params["cursor_distance"] = page.Cursor.Distance
-		params["cursor_id"] = page.Cursor.ID
-	}
-	inner_where_expr := ""
-	if len(where) > 0 {
-		inner_where_expr = "WHERE " + strings.Join(where, " AND ")
-	}
-	outer_where_expr := ""
-	if filters.Distance > 0 {
-		outer_where_expr = "WHERE distance <= @distance"
-		params["distance"] = filters.Distance
-	}
-	params["embedding"] = pgvector.NewVector(filters.Embedding)
-	params["candidate_limit"] = searchCandidateLimit(page.Limit)
-	params["limit"] = page.Limit + 1
-
-	query := fmt.Sprintf(`
-		WITH nearest_results AS MATERIALIZED (
-			SELECT *, embedding <=> @embedding AS distance
-			FROM %s	-- latest_beans_view or trending_beans_view or aggregated_beans_view
-			%s -- WHERE inner
-			ORDER BY distance ASC
-			LIMIT @candidate_limit
+		query = fmt.Sprintf(`
+			WITH selected AS (
+				SELECT id, (embedding <=> @embedding) AS distance
+				FROM %s -- table_expr: latest_beans_view or trending_beans_view
+				%s -- scalar_where_expr: WHERE created >= @created_from AND entities && @entities
+				ORDER BY distance ASC
+				LIMIT @vector_limit
+			)
+			SELECT %s -- columns_expr
+			FROM %s -- table_expr
+			WHERE id IN (
+				SELECT id FROM selected
+				%s -- vector_where_expr: WHERE distance <= @distance
+			)
+			%s -- order_expr
+			LIMIT @limit`,
+			table_expr,
+			scalar_where_expr,
+			columns_expr,
+			table_expr,
+			vector_where_expr,
+			order_expr,
 		)
-		SELECT %s, distance FROM nearest_results
-		%s
-		ORDER BY distance ASC, id ASC
-		LIMIT @limit`,
-		table,
-		inner_where_expr,
-		buildSelect(columns, filters.FullContent),
-		outer_where_expr,
-	)
+	}
 	return query, params
 }
 
-// TrendingArticles returns articles ranked by trend_score descending.
-// Forces sort by created descending
+// QueryLatestBeans returns latest beans sorted by created descending.
+// BUG: it will choose top N matches after scalar filters. This might leave out some recent matches if they are not in top N.
 func (b *PGSack) QueryLatestBeans(ctx context.Context, filters BeanFilters, page PageRequest, columns string) (Page[Bean], error) {
-	query, params := buildScalarOrderQuery("latest_beans_view", &filters, &page, SORT_RECENT, columns)
+	query, params := buildBeansQuery(_LATEST_BEANS, &filters, &page, _SORT_RECENT, columns)
 	rows, err := utils.FetchAll[Bean](ctx, b.db, query, params)
 	if err != nil {
 		return Page[Bean]{}, DBError
@@ -284,7 +402,7 @@ func (b *PGSack) QueryLatestBeans(ctx context.Context, filters BeanFilters, page
 // TrendingArticles returns articles ranked by trend_score descending.
 // Forces sort by trend_score descending
 func (b *PGSack) QueryTrendingBeans(ctx context.Context, filters BeanFilters, page PageRequest, columns string) (Page[Bean], error) {
-	query, params := buildScalarOrderQuery("trending_beans_view", &filters, &page, SORT_TRENDING, columns)
+	query, params := buildBeansQuery(_TRENDING_BEANS, &filters, &page, _SORT_TRENDING, columns)
 	rows, err := utils.FetchAll[Bean](ctx, b.db, query, params)
 	if err != nil {
 		return Page[Bean]{}, DBError
@@ -299,24 +417,26 @@ func (b *PGSack) QueryTrendingBeans(ctx context.Context, filters BeanFilters, pa
 // Forces sort by created descending if no embedding is present.
 // Forces sort by relevance if an embedding is present and filters.Distance > 0.0.
 func (b *PGSack) QueryBeans(ctx context.Context, filters BeanFilters, page PageRequest, columns string) (Page[Bean], error) {
-	query, params := "", pgx.NamedArgs{}
-	if len(filters.Embedding) > 0 {
-		query, params = buildKNNSearchQuery("latest_beans_view", &filters, &page, columns)
-	} else {
-		query, params = buildScalarOrderQuery("latest_beans_view", &filters, &page, SORT_RECENT, columns)
-	}
+	// NOTE: temporarily replacing with latest beans query
+	return b.QueryLatestBeans(ctx, filters, page, columns)
+	// query, params := "", pgx.NamedArgs{}
+	// if len(filters.Embedding) > 0 {
+	// 	query, params = buildKNNSearchQuery("latest_beans_view", &filters, &page, columns)
+	// } else {
+	// 	query, params = buildScalarOrderQuery("latest_beans_view", &filters, &page, SORT_RECENT, columns)
+	// }
 
-	rows, err := utils.FetchAll[Bean](ctx, b.db, query, params)
-	if err != nil {
-		return Page[Bean]{}, DBError
-	}
-	return finalizePage(rows, page.Limit, func(bean Bean) *Cursor {
-		if len(filters.Embedding) > 0 {
-			return &Cursor{Version: _CURSOR_VERSION, ID: bean.ID, Distance: bean.Distance.Float64}
-		} else {
-			return &Cursor{Version: _CURSOR_VERSION, ID: bean.ID, Created: bean.Created}
-		}
-	}), nil
+	// rows, err := utils.FetchAll[Bean](ctx, b.db, query, params)
+	// if err != nil {
+	// 	return Page[Bean]{}, DBError
+	// }
+	// return finalizePage(rows, page.Limit, func(bean Bean) *Cursor {
+	// 	if len(filters.Embedding) > 0 {
+	// 		return &Cursor{Version: _CURSOR_VERSION, ID: bean.ID, Distance: bean.Distance.Float64}
+	// 	} else {
+	// 		return &Cursor{Version: _CURSOR_VERSION, ID: bean.ID, Created: bean.Created}
+	// 	}
+	// }), nil
 }
 
 func (b *PGSack) beanExists(ctx context.Context, id uuid.UUID) (bool, error) {
@@ -662,30 +782,33 @@ func buildScalarQueryForClusters(filters *ClusterFilters, page *PageRequest) (st
 
 // vector query for clusters - always sort by distance increasing distance
 func buildVectorQueryForClusters(filters *ClusterFilters, page *PageRequest) (string, pgx.NamedArgs) {
-	candidate_beans_template := `
-	SELECT *, embedding <=> @embedding AS distance
-	FROM trending_beans_view
-	WHERE cluster_id IS NOT NULL 
-	%s
-	ORDER BY distance ASC
-	LIMIT @candidate_limit` // %s is the placeholder for scalar filters
-	candidate_clusters_template := `
-	SELECT DISTINCT ON (cluster_id) *
-	FROM candidate_beans
-	WHERE distance <= @distance
-	ORDER BY cluster_id, distance ASC`
-	filter_template := ""
-
-	where, params := buildScalarWhere(&filters.BeanFilters)
-	if len(where) > 0 {
-		filter_template = fmt.Sprintf("AND %s", strings.Join(where, " AND "))
-	}
-	candidate_beans_template = fmt.Sprintf(candidate_beans_template, filter_template)
+	beans_where, params := buildScalarWhere(&filters.BeanFilters)
+	beans_where = append(beans_where, "cluster_id IS NOT NULL")
 	params["min_bean_count"] = filters.MinBeanCount
 	params["limit"] = page.Limit + 1
 	params["embedding"] = pgvector.NewVector(filters.Embedding)
-	params["candidate_limit"] = searchCandidateLimit(page.Limit)
-	params["distance"] = filters.Distance
+	params["vector_limit"] = clusterVectorSearchLimit(page.Limit)
+	candidate_beans := fmt.Sprintf(`
+		SELECT *, embedding <=> @embedding AS distance
+		FROM trending_beans_view
+		WHERE %s
+		ORDER BY distance ASC
+		LIMIT @vector_limit`,
+		strings.Join(beans_where, " AND "),
+	)
+
+	cluster_where_expr := ""
+	if filters.Distance > 0 {
+		cluster_where_expr = "WHERE distance <= @distance"
+		params["distance"] = filters.Distance
+	}
+	candidate_clusters := fmt.Sprintf(`
+		SELECT DISTINCT ON (cluster_id) *
+		FROM candidate_beans
+		%s
+		ORDER BY cluster_id, distance ASC`,
+		cluster_where_expr,
+	)
 
 	cursor := ""
 	if page.Cursor != nil {
@@ -696,8 +819,8 @@ func buildVectorQueryForClusters(filters *ClusterFilters, page *PageRequest) (st
 
 	return fmt.Sprintf(
 		_CLUSTER_QUERY_TEMPLATE,
-		candidate_beans_template,
-		candidate_clusters_template,
+		candidate_beans,
+		candidate_clusters,
 		"c.distance,",
 		cursor,
 		"ORDER BY c.distance ASC, c.cluster_id ASC",
@@ -728,9 +851,9 @@ func (b *PGSack) QueryClusterPreviews(ctx context.Context, filters ClusterFilter
 
 	return finalizePage(rows, page.Limit, func(cluster Cluster) *Cursor {
 		if len(filters.Embedding) > 0 {
-			return &Cursor{Version: _CURSOR_VERSION, Sort: SORT_RELEVANT, ID: cluster.ID, Distance: cluster.Distance.Float64}
+			return &Cursor{Version: _CURSOR_VERSION, Sort: _SORT_RELEVANT, ID: cluster.ID, Distance: cluster.Distance.Float64}
 		}
-		return &Cursor{Version: _CURSOR_VERSION, Sort: SORT_RECENT, ID: cluster.ID, Created: cluster.LastCreated}
+		return &Cursor{Version: _CURSOR_VERSION, Sort: _SORT_RECENT, ID: cluster.ID, Created: cluster.LastCreated}
 	}), nil
 }
 

@@ -53,9 +53,9 @@ func loadTestEnv() {
 }
 
 func seedCIFixtures() error {
-	conn_str := os.Getenv("PG_CONNECTION_STRING")
+	conn_str := os.Getenv("BEANSDB_CONNECTION_STRING")
 	if conn_str == "" {
-		return fmt.Errorf("PG_CONNECTION_STRING is required for beans tests")
+		return fmt.Errorf("BEANSDB_CONNECTION_STRING is required for beans tests")
 	}
 	ctx := context.Background()
 	pool, err := shared.NewConnection(ctx, conn_str)

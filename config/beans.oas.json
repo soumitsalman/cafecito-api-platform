@@ -1,7 +1,7 @@
 {
   "info": {
-    "title": "Beans News API & MCP",
-    "description": "Beans is a public-information discovery API for news, blogs, financial and earnings reports, litigation and lawsuits, official statements, research, technical documents, and related coverage context. Cafecito uses a changing catalog of public-information and publicly available sources/outlets. Coverage, availability, and update timing vary and do not imply source endorsement, complete coverage, or unrestricted content rights. All Cafecito products are currently available as free tier. When paid services are introduced, applicable pricing, billing, renewal, cancellation, refund, tax, and additional contract terms will be presented before purchase. Collections return `{data, pagination, meta}` with `pagination.limit`, `pagination.num_results` (this page only), `pagination.next_cursor`, and `meta.as_of`. Empty collections return HTTP 200 with `data: []`. Missing detail resources return HTTP 404. Application errors (400, 404, 500) return `{ \"error\": { \"code\", \"message\" } }`. Gateway authentication and rate-limit failures return HTTP 401 and 429 as RFC 7807 Problem Details. Unknown or route-inapplicable query parameters return HTTP 400. `content_type=post` is not a valid request filter and returns HTTP 400; `post` may still appear on Article responses. REST and MCP operations require `Authorization: Bearer <api-key>` except `/beans/health`.",
+    "title": "Beans Search API",
+    "description": "Beans helps applications discover current public information, focus retrieval with supported controls, and consume structured results. Use Beans for research assistants, monitoring features, application workflows, and scheduled services. REST and MCP are access methods. News is one capability alongside broader public-information discovery. Precision depends on each route\u2019s supported controls; semantic matching is imperfect and can miss relevant material or return irrelevant results. Available fields vary by record. General search and Article feeds have different parameters and record schemas. Coverage, availability, and update timing vary; they do not imply complete coverage, source endorsement, or unrestricted content rights. Collections return {data, pagination, meta}; num_results counts the returned page, and meta.as_of is the response observation time. General search requires q and an explicit limit, returns canonical URLs without Article UUIDs, and has no continuation. Article feeds support cursor pagination. Invalid documented values return HTTP 400; undocumented parameters may be ignored. REST and MCP use Authorization: Bearer <api-key>, except public health. The free tier provides 100 requests/minute and 50,000 requests/month per authenticated user.",
     "version": "1.0",
     "contact": {
       "name": "Project Cafecito",
@@ -13,8 +13,16 @@
   "openapi": "3.1.0",
   "tags": [
     {
+      "name": "Search",
+      "description": "General public-information search for applications."
+    },
+    {
       "name": "Articles",
-      "description": "Publisher Article search, retrieval, related reading, and monitoring."
+      "description": "Focused Article and news feeds, retrieval, and related coverage."
+    },
+    {
+      "name": "Stories",
+      "description": "Story grouping of related publisher Articles."
     },
     {
       "name": "Sources",
@@ -23,10 +31,6 @@
     {
       "name": "Discovery",
       "description": "Normalized Article filter-value discovery."
-    },
-    {
-      "name": "Stories",
-      "description": "Story grouping of related publisher Articles."
     },
     {
       "name": "Health",
@@ -46,7 +50,7 @@
           "type": "string",
           "maxLength": 512
         },
-        "description": "Optional relevance query. When supplied, score_threshold may be omitted. score_threshold without q returns HTTP 400. On Sources and label routes, a case-insensitive prefix query."
+        "description": "Semantic query on Article feeds and Stories; case-insensitive prefix query on Source and label discovery routes. See each route for supported controls."
       },
       "score_threshold": {
         "name": "score_threshold",
@@ -56,7 +60,7 @@
           "minimum": 0,
           "maximum": 1
         },
-        "description": "Optional relevance threshold used only with q. Rejected when q is absent."
+        "description": "Optional semantic relevance threshold; recommended with q for better precision on Article feeds."
       },
       "ids": {
         "name": "ids",
@@ -110,22 +114,35 @@
           "type": "string",
           "enum": [
             "blog",
+            "budget_document",
             "contract",
+            "court_opinion",
             "earnings_report",
+            "enacted_law",
             "enforcement_action",
             "financial_report",
+            "government_report",
+            "hearing",
+            "job",
             "lawsuit",
+            "legislative_bill",
+            "legislative_proposal",
+            "legislative_record",
             "news",
             "official_statement",
             "podcast",
             "press_release",
+            "procurement_notice",
+            "regulation",
             "research_paper",
+            "rulemaking_notice",
+            "sec_filing",
             "site",
             "technical_documentation",
             "whitepaper"
           ]
         },
-        "description": "Filterable Article type. `post` is response-only: `content_type=post` returns HTTP 400. The other 14 stored types remain filterable. Omit to include every stored type."
+        "description": "Filterable Article type. `post` is response-only: `content_type=post` returns HTTP 400. The other 27 stored types remain filterable. Omit to include every stored type."
       },
       "sources": {
         "name": "sources",
@@ -404,30 +421,26 @@
             "type": "string",
             "enum": [
               "alive"
-            ]
+            ],
+            "example": "alive"
           }
         }
       },
       "APIError": {
         "type": "object",
-        "required": [
-          "code",
-          "message"
-        ],
         "properties": {
           "code": {
-            "type": "string"
+            "type": "string",
+            "example": "invalid_request"
           },
           "message": {
-            "type": "string"
+            "type": "string",
+            "example": "Unknown or unsupported query parameter: offset"
           }
         }
       },
       "ErrorResponse": {
         "type": "object",
-        "required": [
-          "error"
-        ],
         "properties": {
           "error": {
             "$ref": "#/components/schemas/APIError"
@@ -438,72 +451,58 @@
         "type": "object",
         "required": [
           "limit",
-          "num_results",
-          "next_cursor"
+          "next_cursor",
+          "num_results"
         ],
         "properties": {
           "limit": {
+            "description": "Limit is the requested page size for this response.",
             "type": "integer",
-            "description": "Requested page size for this response."
-          },
-          "num_results": {
-            "type": "integer",
-            "description": "Number of records in this page, not a total-match count."
+            "example": 20
           },
           "next_cursor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Opaque next-page token, or null when there is no next page."
+            "description": "NextCursor is an opaque token. Send it unchanged as the next request cursor. Null when there is no next page.",
+            "type": "string"
+          },
+          "num_results": {
+            "description": "NumResults is the number of records in this page, not a total-match count.",
+            "type": "integer",
+            "example": 20
           }
         }
       },
       "ResponseMeta": {
         "type": "object",
-        "required": [
-          "as_of"
-        ],
         "properties": {
           "as_of": {
-            "type": "string",
-            "format": "date-time",
-            "description": "UTC time this collection snapshot was produced."
+            "description": "AsOf is the UTC time this collection snapshot was produced.",
+            "type": "string"
           }
         }
       },
       "Source": {
         "type": "object",
-        "required": [
-          "id",
-          "url",
-          "domain",
-          "name"
-        ],
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "url": {
+          "description": {
             "type": "string"
           },
           "domain": {
             "type": "string"
           },
+          "favicon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "description": {
             "type": "string"
           },
-          "favicon_url": {
+          "rssfeed": {
             "type": "string"
           },
-          "rss_feed_url": {
+          "url": {
             "type": "string"
           }
         }
@@ -511,10 +510,13 @@
       "Trend": {
         "type": "object",
         "properties": {
-          "likes": {
+          "audiences": {
             "type": "integer"
           },
           "comments": {
+            "type": "integer"
+          },
+          "likes": {
             "type": "integer"
           },
           "mentions": {
@@ -525,177 +527,126 @@
           },
           "trend_score": {
             "type": "number"
-          },
-          "audiences": {
-            "type": "integer",
-            "description": "Observed audience size when available."
           }
         }
       },
       "Article": {
         "type": "object",
-        "required": [
-          "id",
-          "url",
-          "content_type",
-          "published_at",
-          "author",
-          "image_url",
-          "title",
-          "summary",
-          "categories",
-          "regions",
-          "entities",
-          "sentiments",
-          "tags",
-          "source"
-        ],
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+          "author": {
+            "type": "string"
           },
-          "url": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "content": {
             "type": "string"
           },
           "content_type": {
             "type": "string",
             "enum": [
               "blog",
+              "budget_document",
               "contract",
+              "court_opinion",
               "earnings_report",
+              "enacted_law",
               "enforcement_action",
               "financial_report",
+              "government_report",
+              "hearing",
+              "job",
               "lawsuit",
+              "legislative_bill",
+              "legislative_proposal",
+              "legislative_record",
               "news",
               "official_statement",
               "podcast",
               "post",
               "press_release",
+              "procurement_notice",
+              "regulation",
               "research_paper",
+              "rulemaking_notice",
+              "sec_filing",
               "site",
               "technical_documentation",
               "whitepaper"
-            ],
-            "description": "Stored Article type. `post` may appear here but is not a valid request filter."
+            ]
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ideology": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
           },
           "published_at": {
             "type": "string",
             "format": "date-time"
           },
-          "author": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "image_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "summary": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "content": {
-            "type": "string",
-            "description": "Present only when full_content=true and Beans has body content available. Availability is not a grant of republication, redistribution, archival, training, or other downstream rights; preserve the canonical url and follow https://cafecito.tech/docs/third-party-content-policy/."
-          },
-          "language": {
-            "type": "string",
-            "description": "ISO 639 language code when available."
-          },
-          "categories": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
           "regions": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "entities": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
           },
           "sentiments": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "ideology": {
-            "type": "string",
-            "description": "Experimental political ideology label. Omitted when unavailable. The value can misrepresent an Article based on geo-cultural context.",
-            "example": "center"
-          },
-          "tags": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
+          "source": {
+            "$ref": "#/components/schemas/Source"
           },
           "story_id": {
             "type": "string",
-            "format": "uuid",
-            "description": "Stable Story UUID. Present when the Article belongs to a Story."
+            "format": "uuid"
           },
-          "source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Source"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
           },
           "trend": {
             "$ref": "#/components/schemas/Trend"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
       "ArticleLinks": {
         "type": "object",
-        "required": [
-          "similar",
-          "mentions"
-        ],
         "properties": {
-          "similar": {
+          "mentions": {
             "type": "string"
           },
-          "mentions": {
+          "similar": {
             "type": "string"
           },
           "story": {
@@ -704,119 +655,183 @@
         }
       },
       "ArticleDetail": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Article"
+        "type": "object",
+        "properties": {
+          "author": {
+            "type": "string"
           },
-          {
-            "type": "object",
-            "properties": {
-              "links": {
-                "$ref": "#/components/schemas/ArticleLinks"
-              }
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
+          },
+          "content": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "blog",
+              "budget_document",
+              "contract",
+              "court_opinion",
+              "earnings_report",
+              "enacted_law",
+              "enforcement_action",
+              "financial_report",
+              "government_report",
+              "hearing",
+              "job",
+              "lawsuit",
+              "legislative_bill",
+              "legislative_proposal",
+              "legislative_record",
+              "news",
+              "official_statement",
+              "podcast",
+              "post",
+              "press_release",
+              "procurement_notice",
+              "regulation",
+              "research_paper",
+              "rulemaking_notice",
+              "sec_filing",
+              "site",
+              "technical_documentation",
+              "whitepaper"
+            ]
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ideology": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/ArticleLinks"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sentiments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "story_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "trend": {
+            "$ref": "#/components/schemas/Trend"
+          },
+          "url": {
+            "type": "string"
           }
-        ]
+        }
       },
       "MentionEngagement": {
         "type": "object",
-        "required": [
-          "likes",
-          "comments",
-          "audience"
-        ],
         "properties": {
-          "likes": {
-            "type": [
-              "integer",
-              "null"
-            ]
+          "audience": {
+            "type": "integer"
           },
           "comments": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
-          "audience": {
-            "type": [
-              "integer",
-              "null"
-            ]
+          "likes": {
+            "type": "integer"
           }
         }
       },
       "Mention": {
         "type": "object",
-        "required": [
-          "url",
-          "platform",
-          "forum",
-          "observed_at",
-          "engagement"
-        ],
         "properties": {
-          "url": {
-            "type": "string"
-          },
-          "platform": {
-            "type": "string"
+          "engagement": {
+            "$ref": "#/components/schemas/MentionEngagement"
           },
           "forum": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "observed_at": {
             "type": "string",
             "format": "date-time"
           },
-          "engagement": {
-            "$ref": "#/components/schemas/MentionEngagement"
+          "platform": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
       "Label": {
         "type": "object",
-        "required": [
-          "value",
-          "type"
-        ],
         "properties": {
-          "value": {
+          "type": {
             "type": "string"
           },
-          "type": {
-            "type": "string",
-            "enum": [
-              "category",
-              "entity",
-              "region",
-              "sentiment"
-            ]
+          "value": {
+            "type": "string"
           }
         }
       },
       "ArticleCollectionResponse": {
         "type": "object",
         "required": [
-          "pagination",
+          "data",
           "meta",
-          "data"
+          "pagination"
         ],
         "properties": {
-          "pagination": {
-            "$ref": "#/components/schemas/Pagination"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          },
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Article"
             }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
@@ -834,22 +849,22 @@
       "SourceCollectionResponse": {
         "type": "object",
         "required": [
-          "pagination",
+          "data",
           "meta",
-          "data"
+          "pagination"
         ],
         "properties": {
-          "pagination": {
-            "$ref": "#/components/schemas/Pagination"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          },
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Source"
             }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
@@ -867,128 +882,76 @@
       "MentionCollectionResponse": {
         "type": "object",
         "required": [
-          "pagination",
+          "data",
           "meta",
-          "data"
+          "pagination"
         ],
         "properties": {
-          "pagination": {
-            "$ref": "#/components/schemas/Pagination"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          },
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Mention"
             }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
       "LabelCollectionResponse": {
         "type": "object",
         "required": [
-          "pagination",
+          "data",
           "meta",
-          "data"
+          "pagination"
         ],
         "properties": {
-          "pagination": {
-            "$ref": "#/components/schemas/Pagination"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          },
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Label"
             }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
       "StoryArticlePreview": {
         "type": "object",
-        "required": [
-          "id",
-          "url",
-          "title",
-          "published_at",
-          "source"
-        ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
-          },
-          "url": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
           },
           "published_at": {
             "type": "string",
             "format": "date-time"
           },
           "source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Source"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/Source"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
       "Story": {
         "type": "object",
-        "required": [
-          "id",
-          "title",
-          "first_published_at",
-          "last_published_at",
-          "article_count",
-          "source_count",
-          "categories",
-          "regions",
-          "entities",
-          "tags",
-          "top_articles"
-        ],
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "Stable Story UUID."
-          },
-          "title": {
-            "type": "string"
-          },
-          "first_published_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "last_published_at": {
-            "type": "string",
-            "format": "date-time"
-          },
           "article_count": {
             "type": "integer"
           },
-          "source_count": {
-            "type": "integer"
-          },
           "categories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "regions": {
             "type": "array",
             "items": {
               "type": "string"
@@ -1000,11 +963,44 @@
               "type": "string"
             }
           },
+          "first_published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "description": "Canonical ID of the story",
+            "type": "string"
+          },
+          "image": {
+            "description": "Image URL of a representative article",
+            "type": "string"
+          },
+          "last_published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_count": {
+            "type": "integer"
+          },
+          "summary": {
+            "description": "Summary of a representative article",
+            "type": "string"
+          },
           "tags": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "title": {
+            "description": "Title of a representative article",
+            "type": "string"
           },
           "top_articles": {
             "type": "array",
@@ -1016,53 +1012,99 @@
       },
       "StoryLinks": {
         "type": "object",
-        "required": [
-          "articles"
-        ],
         "properties": {
           "articles": {
-            "type": "string",
-            "description": "Service-relative member-Article path. For the public gateway, request /beans plus this path."
+            "type": "string"
           }
         }
       },
       "StoryDetail": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Story"
+        "type": "object",
+        "properties": {
+          "article_count": {
+            "type": "integer"
           },
-          {
-            "type": "object",
-            "required": [
-              "links"
-            ],
-            "properties": {
-              "links": {
-                "$ref": "#/components/schemas/StoryLinks"
-              }
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "first_published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "description": "Canonical ID of the story",
+            "type": "string"
+          },
+          "image": {
+            "description": "Image URL of a representative article",
+            "type": "string"
+          },
+          "last_published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "links": {
+            "$ref": "#/components/schemas/StoryLinks"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_count": {
+            "type": "integer"
+          },
+          "summary": {
+            "description": "Summary of a representative article",
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "description": "Title of a representative article",
+            "type": "string"
+          },
+          "top_articles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoryArticlePreview"
             }
           }
-        ]
+        }
       },
       "StoryCollectionResponse": {
         "type": "object",
         "required": [
-          "pagination",
+          "data",
           "meta",
-          "data"
+          "pagination"
         ],
         "properties": {
-          "pagination": {
-            "$ref": "#/components/schemas/Pagination"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          },
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Story"
             }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
@@ -1079,40 +1121,34 @@
       },
       "StoryArticleMeta": {
         "type": "object",
-        "required": [
-          "story_id",
-          "as_of"
-        ],
         "properties": {
-          "story_id": {
-            "type": "string",
-            "format": "uuid"
-          },
           "as_of": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
+          },
+          "story_id": {
+            "type": "string"
           }
         }
       },
       "StoryArticleCollectionResponse": {
         "type": "object",
         "required": [
-          "pagination",
+          "data",
           "meta",
-          "data"
+          "pagination"
         ],
         "properties": {
-          "pagination": {
-            "$ref": "#/components/schemas/Pagination"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/StoryArticleMeta"
-          },
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Article"
             }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/StoryArticleMeta"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
@@ -1148,7 +1184,7 @@
           "instance": {
             "type": "string",
             "description": "Request path that produced the error.",
-            "example": "/beans/articles/search"
+            "example": "/beans/search"
           },
           "trace": {
             "type": "object",
@@ -1167,6 +1203,89 @@
                 "format": "uuid"
               }
             }
+          }
+        }
+      },
+      "SearchCollectionResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "pagination"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        }
+      },
+      "SearchResult": {
+        "type": "object",
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "favicon": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string"
+          },
+          "site_name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "summary",
+          "content"
+        ]
+      },
+      "SearchSource": {
+        "type": "object",
+        "properties": {
+          "favicon": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       }
@@ -1266,70 +1385,112 @@
     }
   },
   "paths": {
-    "/beans/health": {
+    "/beans/search": {
       "get": {
-        "summary": "Check API health",
-        "description": "Lightweight liveness probe. No authentication required.",
+        "summary": "Search public content",
+        "description": "General public-information search for applications. Returns one batch of URL-identified records with available text and metadata. Domain, date, language, and region support varies. Entities help express query intent. No content-type filter or cursor continuation is provided; pagination.next_cursor is always null.",
         "tags": [
-          "Health"
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HealthResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "status": "alive"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/health"
-            }
-          },
-          "policies": {
-            "inbound": [
-              "infra-rate-limit-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "healthCheck",
-        "parameters": [],
-        "security": []
-      }
-    },
-    "/beans/categories": {
-      "get": {
-        "summary": "List category labels",
-        "description": "Lists category values accepted by the categories Article filter.",
-        "tags": [
-          "Discovery"
+          "Search"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/q"
+            "description": "Search text.",
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/limit"
+            "description": "Publication-date lower bound, YYYY-MM-DD.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Publication-date upper bound, YYYY-MM-DD.",
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "description": "Included domains (CSV), where supported.",
+            "name": "include_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Excluded domains (CSV), where supported.",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Language hint; support varies by provider.",
+            "name": "language",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Region hints (CSV); may be interpreted as a country or location.",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Entity terms (CSV) that help express query intent; not strict entity filtering.",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Required maximum records in this batch, 1 to 100. Send explicitly.",
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -1338,26 +1499,43 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LabelCollectionResponse"
+                  "$ref": "#/components/schemas/SearchCollectionResponse"
                 },
                 "examples": {
-                  "live": {
-                    "summary": "Live response sample",
+                  "structured": {
+                    "summary": "Illustrative search batch; source fields vary",
                     "value": {
-                      "pagination": {
-                        "limit": 1,
-                        "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjNEIFByaW50aW5nIGFuZCBBZGRpdGl2ZSBNYW51ZmFjdHVyaW5nIn0"
-                      },
-                      "meta": {
-                        "as_of": "2026-08-24T20:42:00.095728401Z"
-                      },
                       "data": [
                         {
-                          "value": "cybersecurity",
-                          "type": "category"
+                          "url": "https://example.com/report",
+                          "title": "Supply report",
+                          "summary": "Available summary",
+                          "content": "Available source text",
+                          "site_name": "Example"
                         }
-                      ]
+                      ],
+                      "pagination": {
+                        "limit": 5,
+                        "num_results": 1,
+                        "next_cursor": null
+                      },
+                      "meta": {
+                        "as_of": "2026-12-10T12:00:00Z"
+                      }
+                    }
+                  },
+                  "empty": {
+                    "summary": "Successful empty search",
+                    "value": {
+                      "data": [],
+                      "pagination": {
+                        "limit": 5,
+                        "num_results": 0,
+                        "next_cursor": null
+                      },
+                      "meta": {
+                        "as_of": "2026-12-10T12:00:00Z"
+                      }
                     }
                   }
                 }
@@ -1397,272 +1575,231 @@
             "export": "urlRewriteHandler",
             "module": "$import(@zuplo/runtime)",
             "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/categories"
+              "rewritePattern": "${env.BEANS_BASE_URL}/search"
             }
           },
           "policies": {
             "inbound": [
               "zuplo-api-key-inbound",
               "freeuser-rate-limit-inbound",
+              "freeuser-quota-inbound",
               "backend-api-key-inbound"
             ]
           }
         },
-        "operationId": "listCategories"
-      }
-    },
-    "/beans/entities": {
-      "get": {
-        "summary": "List entity labels",
-        "description": "Lists entity values accepted by the entities Article filter.",
-        "tags": [
-          "Discovery"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/q"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LabelCollectionResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "pagination": {
-                        "limit": 1,
-                        "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjAifQ"
-                      },
-                      "meta": {
-                        "as_of": "2026-08-24T20:42:08.555525205Z"
-                      },
-                      "data": [
-                        {
-                          "value": "google",
-                          "type": "company"
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid path or query parameter.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "description": "Service unavailable; retry.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/entities"
-            }
-          },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "freeuser-rate-limit-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "listEntities"
-      }
-    },
-    "/beans/regions": {
-      "get": {
-        "summary": "List region labels",
-        "description": "Lists region values accepted by the regions Article filter.",
-        "tags": [
-          "Discovery"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/q"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LabelCollectionResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "pagination": {
-                        "limit": 1,
-                        "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjAifQ"
-                      },
-                      "meta": {
-                        "as_of": "2026-08-24T20:42:08.555525205Z"
-                      },
-                      "data": [
-                        {
-                          "value": "middle_east",
-                          "type": "region"
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid path or query parameter.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "description": "Service unavailable; retry.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/regions"
-            }
-          },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "freeuser-rate-limit-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "listRegions"
+        "operationId": "searchContent"
       }
     },
     "/beans/news/top-headlines": {
       "get": {
         "summary": "List top headlines",
-        "description": "Returns news Articles from the recent 24-hour window, ordered by attention. Fixed to news; does not accept content_type, ids, urls, from, or to. Unknown or inapplicable query parameters return HTTP 400.",
+        "description": "Specialized news-only Article feed that automatically forces content_type=news. Returns news headlines from the recent 48-hour window. content_type and date bounds are not accepted.",
         "tags": [
           "Articles"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/q"
+            "description": "Optional relevance query. score_threshold is optional and recommended for better precision.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/score_threshold"
+            "description": "Optional semantic relevance threshold; recommended with q for better precision.",
+            "name": "score_threshold",
+            "in": "query",
+            "schema": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
           },
           {
-            "$ref": "#/components/parameters/sources"
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_sources"
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/domains"
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_domains"
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/authors"
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/categories"
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_categories"
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/regions"
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/entities"
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/sentiments"
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/tags"
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/languages"
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/full_content"
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
-            "$ref": "#/components/parameters/limit"
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1692,7 +1829,7 @@
                           "content_type": "news",
                           "published_at": "2026-08-23T17:55:52Z",
                           "author": null,
-                          "image_url": "https://i.guim.co.uk/img/media/9c27978883c3099f3b215f8e74787e2ead13ad64/0_0_5000_4000/master/5000.jpg?width=1200&height=630&quality=85&auto=format&fit=crop&precrop=40:21,offset-x50,offset-y0&overlay-align=bottom%2cleft&overlay-width=100p&overlay-base64=l2ltzy9zdgf0awmvb3zlcmxhexmvdgctzgvmyxvsdc5wbmc&enable=upscale&s=fa0ea6e83cfaf04224f9cf17d1d4ca89",
+                          "image": "https://i.guim.co.uk/img/media/9c27978883c3099f3b215f8e74787e2ead13ad64/0_0_5000_4000/master/5000.jpg?width=1200&height=630&quality=85&auto=format&fit=crop&precrop=40:21,offset-x50,offset-y0&overlay-align=bottom%2cleft&overlay-width=100p&overlay-base64=l2ltzy9zdgf0awmvb3zlcmxhexmvdgctzgvmyxvsdc5wbmc&enable=upscale&s=fa0ea6e83cfaf04224f9cf17d1d4ca89",
                           "title": "Democrats incredulous over Hakeem Jeffries and Jared Kushner meeting",
                           "summary": null,
                           "categories": [
@@ -1778,61 +1915,222 @@
     "/beans/news/latest": {
       "get": {
         "summary": "List latest news",
-        "description": "Returns news Articles ordered newest first. News-scoped shortcut equivalent to GET /beans/articles/latest?content_type=news. Does not accept content_type, ids, urls, from, or to. Unknown or inapplicable query parameters return HTTP 400.",
+        "description": "Specialized Article feed that automatically forces content_type=news. Returns Articles ordered newest first. Optional from sets the starting publication date. No to filter is supported because latest and trending are continuously updating feeds.",
         "tags": [
           "Articles"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/q"
+            "description": "Optional fuzzy semantic query; matches meaning, not exact keywords. For specific filtering, combine tags, entities, and regions. score_threshold is optional and recommended for better precision.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/score_threshold"
+            "description": "Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to parameter: latest and trending are continuously updating feeds.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/sources"
+            "description": "Optional semantic relevance threshold; recommended with q for better precision.",
+            "name": "score_threshold",
+            "in": "query",
+            "schema": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
           },
           {
-            "$ref": "#/components/parameters/exclude_sources"
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/domains"
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_domains"
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/authors"
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/categories"
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_categories"
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/regions"
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/entities"
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/sentiments"
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/tags"
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/languages"
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/full_content"
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/limit"
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1862,7 +2160,7 @@
                           "content_type": "news",
                           "published_at": "2026-08-24T02:00:43Z",
                           "author": "Carrington Malin",
-                          "image_url": null,
+                          "image": null,
                           "title": "UAE AI Programme adds Agentic AI focus",
                           "summary": "Listen now | Middle East AI News Minute - 24-Aug-26",
                           "categories": [
@@ -1944,411 +2242,222 @@
     "/beans/news/trending": {
       "get": {
         "summary": "List trending news",
-        "description": "Returns attention-ranked news Articles with trend metrics when available. News-scoped shortcut equivalent to GET /beans/articles/trending?content_type=news. Does not accept content_type, ids, urls, from, or to. Unknown or inapplicable query parameters return HTTP 400.",
+        "description": "Specialized Article feed that automatically forces content_type=news. Returns attention-ranked Articles with trend metrics when available. Optional from sets the starting publication date. No to filter is supported because latest and trending are continuously updating feeds.",
         "tags": [
           "Articles"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/q"
+            "description": "Optional fuzzy semantic query; matches meaning, not exact keywords. For specific filtering, combine tags, entities, and regions. score_threshold is optional and recommended for better precision.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/score_threshold"
+            "description": "Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to parameter: latest and trending are continuously updating feeds.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/sources"
+            "description": "Optional semantic relevance threshold; recommended with q for better precision.",
+            "name": "score_threshold",
+            "in": "query",
+            "schema": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
           },
           {
-            "$ref": "#/components/parameters/exclude_sources"
-          },
-          {
-            "$ref": "#/components/parameters/domains"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_domains"
-          },
-          {
-            "$ref": "#/components/parameters/authors"
-          },
-          {
-            "$ref": "#/components/parameters/categories"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_categories"
-          },
-          {
-            "$ref": "#/components/parameters/regions"
-          },
-          {
-            "$ref": "#/components/parameters/entities"
-          },
-          {
-            "$ref": "#/components/parameters/sentiments"
-          },
-          {
-            "$ref": "#/components/parameters/tags"
-          },
-          {
-            "$ref": "#/components/parameters/languages"
-          },
-          {
-            "$ref": "#/components/parameters/full_content"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ArticleCollectionResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "pagination": {
-                        "limit": 1,
-                        "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJzIjoidHJlbmRfc2NvcmUiLCJpZCI6IjVjZjk3NDAwLTY1ZTAtNTllZi1hZWMxLWFiNGU3YjA3ZTljMCIsInRzIjowfQ"
-                      },
-                      "meta": {
-                        "as_of": "2026-08-24T20:42:40.160758718Z"
-                      },
-                      "data": [
-                        {
-                          "id": "5cf97400-65e0-59ef-aec1-ab4e7b07e9c0",
-                          "url": "https://www.theguardian.com/us-news/2026/aug/23/hakeem-jeffries-jared-kushner-meeting",
-                          "content_type": "news",
-                          "published_at": "2026-08-23T17:55:52Z",
-                          "author": null,
-                          "image_url": "https://i.guim.co.uk/img/media/9c27978883c3099f3b215f8e74787e2ead13ad64/0_0_5000_4000/master/5000.jpg?width=1200&height=630&quality=85&auto=format&fit=crop&precrop=40:21,offset-x50,offset-y0&overlay-align=bottom%2cleft&overlay-width=100p&overlay-base64=l2ltzy9zdgf0awmvb3zlcmxhexmvdgctzgvmyxvsdc5wbmc&enable=upscale&s=fa0ea6e83cfaf04224f9cf17d1d4ca89",
-                          "title": "Democrats incredulous over Hakeem Jeffries and Jared Kushner meeting",
-                          "summary": null,
-                          "categories": [
-                            "internet_culture_and_social_media",
-                            "elections_and_voting"
-                          ],
-                          "regions": [
-                            "maryland",
-                            "illinois",
-                            "iran"
-                          ],
-                          "entities": null,
-                          "sentiments": [
-                            "contemplative",
-                            "observant"
-                          ],
-                          "ideology": "center",
-                          "tags": [
-                            "internet_culture_and_social_media",
-                            "elections_and_voting",
-                            "maryland",
-                            "illinois",
-                            "iran"
-                          ],
-                          "story_id": "3e44a72a-be72-5465-82b6-c5ffd43d474e",
-                          "source": null,
-                          "trend": {
-                            "likes": 542,
-                            "comments": 56805,
-                            "mentions": 2,
-                            "audiences": 0,
-                            "related": 0,
-                            "trend_score": 1420406
-                          }
-                        }
-                      ]
-                    }
-                  }
-                }
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
-            }
+            },
+            "style": "form",
+            "explode": false
           },
-          "400": {
-            "description": "Invalid path or query parameter.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
+          {
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
-            }
+            },
+            "style": "form",
+            "explode": false
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "description": "Service unavailable; retry.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
+          {
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
-            }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/news/trending"
-            }
-          },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "freeuser-rate-limit-inbound",
-              "freeuser-quota-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "getTrendingNews"
-      }
-    },
-    "/beans/articles/latest": {
-      "get": {
-        "summary": "List latest Articles",
-        "description": "Returns Articles ordered newest first. Does not accept ids, urls, from, or to. Unknown or inapplicable query parameters return HTTP 400.",
-        "tags": [
-          "Articles"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/q"
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/score_threshold"
-          },
-          {
-            "$ref": "#/components/parameters/content_type"
-          },
-          {
-            "$ref": "#/components/parameters/sources"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_sources"
-          },
-          {
-            "$ref": "#/components/parameters/domains"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_domains"
-          },
-          {
-            "$ref": "#/components/parameters/authors"
-          },
-          {
-            "$ref": "#/components/parameters/categories"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_categories"
-          },
-          {
-            "$ref": "#/components/parameters/regions"
-          },
-          {
-            "$ref": "#/components/parameters/entities"
-          },
-          {
-            "$ref": "#/components/parameters/sentiments"
-          },
-          {
-            "$ref": "#/components/parameters/tags"
-          },
-          {
-            "$ref": "#/components/parameters/languages"
-          },
-          {
-            "$ref": "#/components/parameters/full_content"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ArticleCollectionResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "pagination": {
-                        "limit": 1,
-                        "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJzIjoiY3JlYXRlZCIsImlkIjoiM2E0NzllM2MtYTg3ZC01OTFlLWJiNmMtNWM4M2MwM2I2YTQwIiwiYyI6IjIwMjYtMDgtMjRUMDI6MDA6NDNaIn0"
-                      },
-                      "meta": {
-                        "as_of": "2026-08-24T20:42:39.633280927Z"
-                      },
-                      "data": [
-                        {
-                          "id": "3a479e3c-a87d-591e-bb6c-5c83c03b6a40",
-                          "url": "https://www.middleeastainews.com/p/uae-ai-programme-adds-agentic-ai",
-                          "content_type": "news",
-                          "published_at": "2026-08-24T02:00:43Z",
-                          "author": "Carrington Malin",
-                          "image_url": null,
-                          "title": "UAE AI Programme adds Agentic AI focus",
-                          "summary": "Listen now | Middle East AI News Minute - 24-Aug-26",
-                          "categories": [
-                            "artificial_intelligence_and_machine_learning",
-                            "generative_ai_and_foundation_models"
-                          ],
-                          "regions": null,
-                          "entities": [
-                            "carrington_malin"
-                          ],
-                          "sentiments": [
-                            "disturbed",
-                            "anxious"
-                          ],
-                          "ideology": "center",
-                          "tags": [
-                            "artificial_intelligence_and_machine_learning",
-                            "generative_ai_and_foundation_models",
-                            "carrington_malin"
-                          ],
-                          "story_id": "06860aaa-a43c-585f-9cb3-a6710a93a74a",
-                          "source": null
-                        }
-                      ]
-                    }
-                  }
-                }
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
-            }
+            },
+            "style": "form",
+            "explode": false
           },
-          "400": {
-            "description": "Invalid path or query parameter.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
+          {
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
-            }
+            },
+            "style": "form",
+            "explode": false
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "description": "Service unavailable; retry.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
+          {
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/articles/latest"
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
             }
           },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "freeuser-rate-limit-inbound",
-              "freeuser-quota-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "getLatestArticles"
-      }
-    },
-    "/beans/articles/trending": {
-      "get": {
-        "summary": "List trending Articles",
-        "description": "Returns attention-ranked Articles with trend metrics when available. Does not accept ids, urls, from, or to. Unknown or inapplicable query parameters return HTTP 400.",
-        "tags": [
-          "Articles"
-        ],
-        "parameters": [
           {
-            "$ref": "#/components/parameters/q"
-          },
-          {
-            "$ref": "#/components/parameters/score_threshold"
-          },
-          {
-            "$ref": "#/components/parameters/content_type"
-          },
-          {
-            "$ref": "#/components/parameters/sources"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_sources"
-          },
-          {
-            "$ref": "#/components/parameters/domains"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_domains"
-          },
-          {
-            "$ref": "#/components/parameters/authors"
-          },
-          {
-            "$ref": "#/components/parameters/categories"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_categories"
-          },
-          {
-            "$ref": "#/components/parameters/regions"
-          },
-          {
-            "$ref": "#/components/parameters/entities"
-          },
-          {
-            "$ref": "#/components/parameters/sentiments"
-          },
-          {
-            "$ref": "#/components/parameters/tags"
-          },
-          {
-            "$ref": "#/components/parameters/languages"
-          },
-          {
-            "$ref": "#/components/parameters/full_content"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2378,7 +2487,7 @@
                           "content_type": "post",
                           "published_at": "2024-12-02T12:02:22Z",
                           "author": "tinselsnips",
-                          "image_url": null,
+                          "image": null,
                           "title": "PS5 Help and Questions Megathread | Game Recommendations, Simple Questions, and Tech Support",
                           "summary": null,
                           "categories": [
@@ -2452,7 +2561,7 @@
             "export": "urlRewriteHandler",
             "module": "$import(@zuplo/runtime)",
             "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/articles/trending"
+              "rewritePattern": "${env.BEANS_BASE_URL}/news/trending"
             }
           },
           "policies": {
@@ -2464,439 +2573,36 @@
             ]
           }
         },
-        "operationId": "getTrendingArticles"
-      }
-    },
-    "/beans/articles/search": {
-      "get": {
-        "summary": "Search Articles",
-        "description": "Returns Articles matching an optional relevance query, exact Article IDs or URLs, and filters. Without q, results are newest first. `content_type=post` returns HTTP 400. Unknown query parameters return HTTP 400.",
-        "tags": [
-          "Articles"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/q"
-          },
-          {
-            "$ref": "#/components/parameters/score_threshold"
-          },
-          {
-            "$ref": "#/components/parameters/ids"
-          },
-          {
-            "$ref": "#/components/parameters/urls"
-          },
-          {
-            "$ref": "#/components/parameters/content_type"
-          },
-          {
-            "$ref": "#/components/parameters/sources"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_sources"
-          },
-          {
-            "$ref": "#/components/parameters/domains"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_domains"
-          },
-          {
-            "$ref": "#/components/parameters/authors"
-          },
-          {
-            "$ref": "#/components/parameters/categories"
-          },
-          {
-            "$ref": "#/components/parameters/exclude_categories"
-          },
-          {
-            "$ref": "#/components/parameters/regions"
-          },
-          {
-            "$ref": "#/components/parameters/entities"
-          },
-          {
-            "$ref": "#/components/parameters/sentiments"
-          },
-          {
-            "$ref": "#/components/parameters/tags"
-          },
-          {
-            "$ref": "#/components/parameters/languages"
-          },
-          {
-            "$ref": "#/components/parameters/from"
-          },
-          {
-            "$ref": "#/components/parameters/to"
-          },
-          {
-            "$ref": "#/components/parameters/full_content"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ArticleCollectionResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "pagination": {
-                        "limit": 1,
-                        "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJpZCI6IjNhNDc5ZTNjLWE4N2QtNTkxZS1iYjZjLTVjODNjMDNiNmE0MCIsImMiOiIyMDI2LTA4LTI0VDAyOjAwOjQzWiJ9"
-                      },
-                      "meta": {
-                        "as_of": "2026-08-24T20:42:39.854289295Z"
-                      },
-                      "data": [
-                        {
-                          "id": "3a479e3c-a87d-591e-bb6c-5c83c03b6a40",
-                          "url": "https://www.middleeastainews.com/p/uae-ai-programme-adds-agentic-ai",
-                          "content_type": "news",
-                          "published_at": "2026-08-24T02:00:43Z",
-                          "author": "Carrington Malin",
-                          "image_url": null,
-                          "title": "UAE AI Programme adds Agentic AI focus",
-                          "summary": "Listen now | Middle East AI News Minute - 24-Aug-26",
-                          "categories": [
-                            "artificial_intelligence_and_machine_learning",
-                            "generative_ai_and_foundation_models"
-                          ],
-                          "regions": null,
-                          "entities": [
-                            "carrington_malin"
-                          ],
-                          "sentiments": [
-                            "disturbed",
-                            "anxious"
-                          ],
-                          "ideology": "center",
-                          "tags": [
-                            "artificial_intelligence_and_machine_learning",
-                            "generative_ai_and_foundation_models",
-                            "carrington_malin"
-                          ],
-                          "story_id": "06860aaa-a43c-585f-9cb3-a6710a93a74a",
-                          "source": null
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid path or query parameter.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "description": "Service unavailable; retry.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/articles/search"
-            }
-          },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "freeuser-rate-limit-inbound",
-              "freeuser-quota-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "searchArticles"
-      }
-    },
-    "/beans/sources": {
-      "get": {
-        "summary": "List Sources",
-        "description": "Returns publisher Sources. q matches the beginning of Source metadata; domains narrows results.",
-        "tags": [
-          "Sources"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/q"
-          },
-          {
-            "$ref": "#/components/parameters/sourceIds"
-          },
-          {
-            "$ref": "#/components/parameters/domains"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SourceCollectionResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "pagination": {
-                        "limit": 1,
-                        "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjAuMzAwMDAwMDAwMDAwMDAwMDQuY29tIn0"
-                      },
-                      "meta": {
-                        "as_of": "2026-08-24T20:42:39.611878282Z"
-                      },
-                      "data": [
-                        {
-                          "id": "52860efa-d345-58c4-8037-a9f3ae8987c0",
-                          "url": "0.30000000000000004.com",
-                          "domain": "30000000000000004",
-                          "name": null
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid path or query parameter.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "description": "Service unavailable; retry.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/sources"
-            }
-          },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "freeuser-rate-limit-inbound",
-              "freeuser-quota-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "listSources"
-      }
-    },
-    "/beans/mcp": {
-      "post": {
-        "summary": "Beans MCP server",
-        "description": "Model Context Protocol endpoint for Beans. REST and MCP require Bearer authentication. Includes Story tools listStories, getStory, and listStoryArticles.",
-        "tags": [
-          "MCP"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "JSON-RPC response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "mcpServerHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "name": "cafecito-beans-mcp",
-              "version": "1.0",
-              "operations": [
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "listCategories"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "listEntities"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "listRegions"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getTopHeadlines"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getLatestArticles"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getTrendingArticles"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "searchArticles"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "listSources"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getArticleMentions"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getArticle"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getSimilarArticles"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getSource"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "listSentiments"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "listStories"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "getStory"
-                },
-                {
-                  "file": "./config/beans.oas.json",
-                  "id": "listStoryArticles"
-                }
-              ]
-            }
-          },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "gate-auth",
-              "freeuser-rate-limit-inbound",
-              "freeuser-quota-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        },
-        "operationId": "beansMcp",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
+        "operationId": "getTrendingNews"
       }
     },
     "/beans/articles/{id}": {
       "get": {
         "operationId": "getArticle",
         "summary": "Get an Article",
-        "description": "Returns one Article selected by UUID. Set full_content=true to request available body content. Availability is not a grant of republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow https://cafecito.tech/docs/third-party-content-policy/.",
+        "description": "Returns one Article selected by UUID. Set full_content=true to request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
         "tags": [
           "Articles"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/id"
+            "description": "Article UUID.",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
-            "$ref": "#/components/parameters/full_content"
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -2917,7 +2623,7 @@
                         "content_type": "news",
                         "published_at": "2026-08-24T02:00:43Z",
                         "author": "Carrington Malin",
-                        "image_url": null,
+                        "image": null,
                         "title": "UAE AI Programme adds Agentic AI focus",
                         "summary": "Listen now | Middle East AI News Minute - 24-Aug-26",
                         "categories": [
@@ -3021,67 +2727,259 @@
       "get": {
         "operationId": "getSimilarArticles",
         "summary": "List related Articles",
-        "description": "Returns related Articles for a selected Article UUID, ordered newest first. It is not a relevance-ranked search route.",
+        "description": "Returns related Articles for an Article UUID, ordered newest first. It is not a relevance-ranked search route.",
         "tags": [
           "Articles"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/id"
+            "description": "Article UUID.",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
-            "$ref": "#/components/parameters/content_type"
+            "description": "Filterable Article type. post is response-only and returns 400.",
+            "name": "content_type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "blog",
+                "budget_document",
+                "contract",
+                "court_opinion",
+                "earnings_report",
+                "enacted_law",
+                "enforcement_action",
+                "financial_report",
+                "government_report",
+                "hearing",
+                "job",
+                "lawsuit",
+                "legislative_bill",
+                "legislative_proposal",
+                "legislative_record",
+                "news",
+                "official_statement",
+                "podcast",
+                "press_release",
+                "procurement_notice",
+                "regulation",
+                "research_paper",
+                "rulemaking_notice",
+                "sec_filing",
+                "site",
+                "technical_documentation",
+                "whitepaper"
+              ],
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/sources"
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_sources"
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/domains"
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_domains"
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/authors"
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/categories"
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_categories"
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/regions"
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/entities"
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/sentiments"
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/tags"
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/languages"
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/from"
+            "description": "UTC lower timestamp bound.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/to"
+            "description": "UTC upper timestamp bound.",
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/full_content"
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
-            "$ref": "#/components/parameters/limit"
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3156,31 +3054,83 @@
       "get": {
         "operationId": "getArticleMentions",
         "summary": "List Article mentions",
-        "description": "Returns external platform or forum observations for the selected Article UUID, ordered by observation time.",
+        "description": "Returns external platform or forum observations for an Article UUID, ordered by observation time.",
         "tags": [
           "Articles"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/id"
+            "description": "Article UUID.",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
-            "$ref": "#/components/parameters/platforms"
+            "description": "Mention platforms (CSV).",
+            "name": "platforms",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/forums"
+            "description": "Mention forums (CSV).",
+            "name": "forums",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/from"
+            "description": "UTC lower observation timestamp.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/to"
+            "description": "UTC upper observation timestamp.",
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/limit"
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3267,17 +3217,262 @@
         }
       }
     },
-    "/beans/sources/{id}": {
+    "/beans/articles/latest": {
       "get": {
-        "operationId": "getSource",
-        "summary": "Get a Source",
-        "description": "Returns one publisher Source selected by UUID.",
+        "summary": "List latest articles",
+        "description": "Returns Articles ordered newest first. Optional from sets the starting publication date. No to filter is supported because latest and trending are continuously updating feeds.",
         "tags": [
-          "Sources"
+          "Articles"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/id"
+            "description": "Optional fuzzy semantic query; matches meaning, not exact keywords. For specific filtering, combine tags, entities, and regions. score_threshold is optional and recommended for better precision.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to parameter: latest and trending are continuously updating feeds.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "description": "Optional semantic relevance threshold; recommended with q for better precision.",
+            "name": "score_threshold",
+            "in": "query",
+            "schema": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Filterable Article type.",
+            "name": "content_type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "blog",
+                "budget_document",
+                "contract",
+                "court_opinion",
+                "earnings_report",
+                "enacted_law",
+                "enforcement_action",
+                "financial_report",
+                "government_report",
+                "hearing",
+                "job",
+                "lawsuit",
+                "legislative_bill",
+                "legislative_proposal",
+                "legislative_record",
+                "news",
+                "official_statement",
+                "podcast",
+                "press_release",
+                "procurement_notice",
+                "regulation",
+                "research_paper",
+                "rulemaking_notice",
+                "sec_filing",
+                "site",
+                "technical_documentation",
+                "whitepaper"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3286,108 +3481,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SourceDetailResponse"
-                },
-                "examples": {
-                  "live": {
-                    "summary": "Live response sample",
-                    "value": {
-                      "data": {
-                        "id": "52860efa-d345-58c4-8037-a9f3ae8987c0",
-                        "url": "0.30000000000000004.com",
-                        "domain": "30000000000000004",
-                        "name": null,
-                        "favicon_url": "https://0.30000000000000004.com/favicon.ico"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid path or query parameter.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "description": "Source not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "description": "Service unavailable; retry.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-zuplo-route": {
-          "corsPolicy": "none",
-          "handler": {
-            "export": "urlRewriteHandler",
-            "module": "$import(@zuplo/runtime)",
-            "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/sources/${params.id}"
-            }
-          },
-          "policies": {
-            "inbound": [
-              "zuplo-api-key-inbound",
-              "freeuser-rate-limit-inbound",
-              "freeuser-quota-inbound",
-              "backend-api-key-inbound"
-            ]
-          }
-        }
-      }
-    },
-    "/beans/sentiments": {
-      "get": {
-        "operationId": "listSentiments",
-        "summary": "List sentiment labels",
-        "description": "Lists sentiment values accepted by the sentiments Article filter.",
-        "tags": [
-          "Discovery"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/q"
-          },
-          {
-            "$ref": "#/components/parameters/limit"
-          },
-          {
-            "$ref": "#/components/parameters/cursor"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LabelCollectionResponse"
+                  "$ref": "#/components/schemas/ArticleCollectionResponse"
                 },
                 "examples": {
                   "live": {
@@ -3396,15 +3490,41 @@
                       "pagination": {
                         "limit": 1,
                         "num_results": 1,
-                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6ImFjY2VwdGluZyJ9"
+                        "next_cursor": "eyJ2IjoxLCJzIjoiY3JlYXRlZCIsImlkIjoiM2E0NzllM2MtYTg3ZC01OTFlLWJiNmMtNWM4M2MwM2I2YTQwIiwiYyI6IjIwMjYtMDgtMjRUMDI6MDA6NDNaIn0"
                       },
                       "meta": {
-                        "as_of": "2026-08-24T20:42:39.584296963Z"
+                        "as_of": "2026-08-24T20:42:39.633280927Z"
                       },
                       "data": [
                         {
-                          "value": "accepting",
-                          "type": "sentiment"
+                          "id": "3a479e3c-a87d-591e-bb6c-5c83c03b6a40",
+                          "url": "https://www.middleeastainews.com/p/uae-ai-programme-adds-agentic-ai",
+                          "content_type": "news",
+                          "published_at": "2026-08-24T02:00:43Z",
+                          "author": "Carrington Malin",
+                          "image": null,
+                          "title": "UAE AI Programme adds Agentic AI focus",
+                          "summary": "Listen now | Middle East AI News Minute - 24-Aug-26",
+                          "categories": [
+                            "artificial_intelligence_and_machine_learning",
+                            "generative_ai_and_foundation_models"
+                          ],
+                          "regions": null,
+                          "entities": [
+                            "carrington_malin"
+                          ],
+                          "sentiments": [
+                            "disturbed",
+                            "anxious"
+                          ],
+                          "ideology": "center",
+                          "tags": [
+                            "artificial_intelligence_and_machine_learning",
+                            "generative_ai_and_foundation_models",
+                            "carrington_malin"
+                          ],
+                          "story_id": "06860aaa-a43c-585f-9cb3-a6710a93a74a",
+                          "source": null
                         }
                       ]
                     }
@@ -3446,7 +3566,7 @@
             "export": "urlRewriteHandler",
             "module": "$import(@zuplo/runtime)",
             "options": {
-              "rewritePattern": "${env.BEANS_BASE_URL}/sentiments"
+              "rewritePattern": "${env.BEANS_BASE_URL}/articles/latest"
             }
           },
           "policies": {
@@ -3457,77 +3577,651 @@
               "backend-api-key-inbound"
             ]
           }
-        }
+        },
+        "operationId": "getLatestArticles"
+      }
+    },
+    "/beans/articles/trending": {
+      "get": {
+        "summary": "List trending articles",
+        "description": "Returns attention-ranked Articles with trend metrics when available. Optional from sets the starting publication date. No to filter is supported because latest and trending are continuously updating feeds.",
+        "tags": [
+          "Articles"
+        ],
+        "parameters": [
+          {
+            "description": "Optional fuzzy semantic query; matches meaning, not exact keywords. For specific filtering, combine tags, entities, and regions. score_threshold is optional and recommended for better precision.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to parameter: latest and trending are continuously updating feeds.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "description": "Optional semantic relevance threshold; recommended with q for better precision.",
+            "name": "score_threshold",
+            "in": "query",
+            "schema": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Filterable Article type.",
+            "name": "content_type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "blog",
+                "budget_document",
+                "contract",
+                "court_opinion",
+                "earnings_report",
+                "enacted_law",
+                "enforcement_action",
+                "financial_report",
+                "government_report",
+                "hearing",
+                "job",
+                "lawsuit",
+                "legislative_bill",
+                "legislative_proposal",
+                "legislative_record",
+                "news",
+                "official_statement",
+                "podcast",
+                "press_release",
+                "procurement_notice",
+                "regulation",
+                "research_paper",
+                "rulemaking_notice",
+                "sec_filing",
+                "site",
+                "technical_documentation",
+                "whitepaper"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleCollectionResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "pagination": {
+                        "limit": 1,
+                        "num_results": 1,
+                        "next_cursor": "eyJ2IjoxLCJzIjoidHJlbmRfc2NvcmUiLCJpZCI6Ijg2NWQxZWJiLTFkMWYtNWQ5MS05MmMxLWZhYzA1YjNjNGMzOCIsInRzIjoxNDIwNDA2fQ"
+                      },
+                      "meta": {
+                        "as_of": "2026-08-24T20:42:39.843232871Z"
+                      },
+                      "data": [
+                        {
+                          "id": "865d1ebb-1d1f-5d91-92c1-fac05b3c4c38",
+                          "url": "https://www.reddit.com/r/PS5/comments/1h4tety/ps5_help_and_questions_megathread_game/",
+                          "content_type": "post",
+                          "published_at": "2024-12-02T12:02:22Z",
+                          "author": "tinselsnips",
+                          "image": null,
+                          "title": "PS5 Help and Questions Megathread | Game Recommendations, Simple Questions, and Tech Support",
+                          "summary": null,
+                          "categories": [
+                            "Video Games and Game Development",
+                            "Interactive Entertainment and Streaming"
+                          ],
+                          "regions": null,
+                          "entities": [
+                            "PlayStation",
+                            "Google"
+                          ],
+                          "sentiments": [
+                            "frustrated",
+                            "doubtful"
+                          ],
+                          "ideology": "center",
+                          "tags": [
+                            "Video Games and Game Development",
+                            "Interactive Entertainment and Streaming",
+                            "PlayStation",
+                            "Google"
+                          ],
+                          "story_id": "865d1ebb-1d1f-5d91-92c1-fac05b3c4c38",
+                          "source": null,
+                          "trend": {
+                            "likes": 542,
+                            "comments": 56805,
+                            "mentions": 2,
+                            "audiences": 0,
+                            "related": 0,
+                            "trend_score": 1420406
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Service unavailable; retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/articles/trending"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "freeuser-rate-limit-inbound",
+              "freeuser-quota-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        },
+        "operationId": "getTrendingArticles"
       }
     },
     "/beans/stories": {
       "get": {
         "operationId": "listStories",
         "summary": "List Stories",
-        "description": "Returns Stories identified by stable UUIDs. The collection does not include every member Article.",
+        "description": "Returns Stories identified by stable UUIDs. Use Story filters to narrow coverage; a Story collection does not include every member Article.",
         "tags": [
           "Stories"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/q"
+            "description": "Optional Story relevance query.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/score_threshold"
+            "description": "Optional Story relevance threshold; requires q.",
+            "name": "score_threshold",
+            "in": "query",
+            "schema": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
           },
           {
-            "$ref": "#/components/parameters/content_type"
+            "description": "Filterable Article type. post is response-only and returns 400.",
+            "name": "content_type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "blog",
+                "budget_document",
+                "contract",
+                "court_opinion",
+                "earnings_report",
+                "enacted_law",
+                "enforcement_action",
+                "financial_report",
+                "government_report",
+                "hearing",
+                "job",
+                "lawsuit",
+                "legislative_bill",
+                "legislative_proposal",
+                "legislative_record",
+                "news",
+                "official_statement",
+                "podcast",
+                "press_release",
+                "procurement_notice",
+                "regulation",
+                "research_paper",
+                "rulemaking_notice",
+                "sec_filing",
+                "site",
+                "technical_documentation",
+                "whitepaper"
+              ],
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/sources"
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_sources"
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/domains"
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_domains"
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/authors"
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/categories"
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_categories"
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/regions"
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/entities"
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/sentiments"
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/tags"
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/languages"
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/min_article_count"
+            "description": "Minimum Story Article count. Default 2.",
+            "name": "min_article_count",
+            "in": "query",
+            "schema": {
+              "minimum": 2,
+              "type": "integer",
+              "default": 2
+            }
           },
           {
-            "$ref": "#/components/parameters/from"
+            "description": "UTC lower publication timestamp.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/to"
+            "description": "UTC upper publication timestamp.",
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/limit"
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3680,13 +4374,20 @@
       "get": {
         "operationId": "getStory",
         "summary": "Get a Story",
-        "description": "Returns one Story selected by its stable UUID, including a service-relative member-Article path. For the public gateway, request /beans plus links.articles.",
+        "description": "Returns one Story selected by its stable UUID, including a link to its paginated member Articles.",
         "tags": [
           "Stories"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/id"
+            "description": "Story UUID.",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -3842,67 +4543,259 @@
       "get": {
         "operationId": "listStoryArticles",
         "summary": "List Story Articles",
-        "description": "Returns member Articles for a stable Story UUID. Article filters narrow the returned members.",
+        "description": "Returns the member Articles for one stable Story UUID. Article filters narrow the returned members.",
         "tags": [
           "Stories"
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/id"
+            "description": "Story UUID.",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
-            "$ref": "#/components/parameters/content_type"
+            "description": "Filterable Article type. post is response-only and returns 400.",
+            "name": "content_type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "blog",
+                "budget_document",
+                "contract",
+                "court_opinion",
+                "earnings_report",
+                "enacted_law",
+                "enforcement_action",
+                "financial_report",
+                "government_report",
+                "hearing",
+                "job",
+                "lawsuit",
+                "legislative_bill",
+                "legislative_proposal",
+                "legislative_record",
+                "news",
+                "official_statement",
+                "podcast",
+                "press_release",
+                "procurement_notice",
+                "regulation",
+                "research_paper",
+                "rulemaking_notice",
+                "sec_filing",
+                "site",
+                "technical_documentation",
+                "whitepaper"
+              ],
+              "type": "string"
+            }
           },
           {
-            "$ref": "#/components/parameters/sources"
+            "description": "Source UUIDs to include (CSV).",
+            "name": "sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_sources"
+            "description": "Source UUIDs to exclude (CSV).",
+            "name": "exclude_sources",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/domains"
+            "description": "Source domains to include (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_domains"
+            "description": "Source domains to exclude (CSV).",
+            "name": "exclude_domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/authors"
+            "description": "Author text filters (CSV).",
+            "name": "authors",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/categories"
+            "description": "Category values (CSV).",
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/exclude_categories"
+            "description": "Excluded category values (CSV).",
+            "name": "exclude_categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/regions"
+            "description": "Region values (CSV).",
+            "name": "regions",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/entities"
+            "description": "Entity values (CSV).",
+            "name": "entities",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/sentiments"
+            "description": "Sentiment values (CSV).",
+            "name": "sentiments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/tags"
+            "description": "Normalized tag terms (CSV).",
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/languages"
+            "description": "ISO 639 language codes to include (CSV). Any listed value matches. A stored language matches if it equals a listed code or starts with that code.",
+            "name": "languages",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
-            "$ref": "#/components/parameters/from"
+            "description": "UTC lower publication timestamp.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/to"
+            "description": "UTC upper publication timestamp.",
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           },
           {
-            "$ref": "#/components/parameters/full_content"
+            "description": "Request available body content. Availability does not grant republication, redistribution, archival, training, or other downstream rights; preserve the canonical URL and follow the Third-Party Content and Attribution Policy.",
+            "name": "full_content",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
-            "$ref": "#/components/parameters/limit"
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
           },
           {
-            "$ref": "#/components/parameters/cursor"
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3933,7 +4826,7 @@
                           "content_type": "news",
                           "published_at": "2026-08-24T02:00:43Z",
                           "author": "Carrington Malin",
-                          "image_url": null,
+                          "image": null,
                           "title": "UAE AI Programme adds Agentic AI focus",
                           "summary": "Listen now | Middle East AI News Minute - 24-Aug-26",
                           "categories": [
@@ -4019,6 +4912,903 @@
             ]
           }
         }
+      }
+    },
+    "/beans/sources": {
+      "get": {
+        "summary": "List Sources",
+        "description": "Returns publisher Sources. q matches the beginning of Source metadata; domains narrows results.",
+        "tags": [
+          "Sources"
+        ],
+        "parameters": [
+          {
+            "description": "Optional Source prefix query.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Source ids (CSV).",
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Source domains (CSV).",
+            "name": "domains",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceCollectionResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "pagination": {
+                        "limit": 1,
+                        "num_results": 1,
+                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjAuMzAwMDAwMDAwMDAwMDAwMDQuY29tIn0"
+                      },
+                      "meta": {
+                        "as_of": "2026-08-24T20:42:39.611878282Z"
+                      },
+                      "data": [
+                        {
+                          "id": "52860efa-d345-58c4-8037-a9f3ae8987c0",
+                          "url": "0.30000000000000004.com",
+                          "domain": "30000000000000004",
+                          "name": null
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Service unavailable; retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/sources"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "freeuser-rate-limit-inbound",
+              "freeuser-quota-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        },
+        "operationId": "listSources"
+      }
+    },
+    "/beans/sources/{id}": {
+      "get": {
+        "operationId": "getSource",
+        "summary": "Get a Source",
+        "description": "Returns one publisher Source selected by UUID.",
+        "tags": [
+          "Sources"
+        ],
+        "parameters": [
+          {
+            "description": "Source UUID.",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDetailResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "data": {
+                        "id": "52860efa-d345-58c4-8037-a9f3ae8987c0",
+                        "url": "0.30000000000000004.com",
+                        "domain": "30000000000000004",
+                        "name": null,
+                        "favicon": "https://0.30000000000000004.com/favicon.ico"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Source not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Service unavailable; retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/sources/${params.id}"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "freeuser-rate-limit-inbound",
+              "freeuser-quota-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        }
+      }
+    },
+    "/beans/categories": {
+      "get": {
+        "summary": "List category labels",
+        "description": "Lists values accepted by the corresponding Article filter.",
+        "tags": [
+          "Discovery"
+        ],
+        "parameters": [
+          {
+            "description": "Optional case-insensitive prefix query.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelCollectionResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "pagination": {
+                        "limit": 1,
+                        "num_results": 1,
+                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjNEIFByaW50aW5nIGFuZCBBZGRpdGl2ZSBNYW51ZmFjdHVyaW5nIn0"
+                      },
+                      "meta": {
+                        "as_of": "2026-08-24T20:42:00.095728401Z"
+                      },
+                      "data": [
+                        {
+                          "value": "cybersecurity",
+                          "type": "category"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Service unavailable; retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/categories"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "freeuser-rate-limit-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        },
+        "operationId": "listCategories"
+      }
+    },
+    "/beans/entities": {
+      "get": {
+        "summary": "List entity labels",
+        "description": "Lists values accepted by the corresponding Article filter.",
+        "tags": [
+          "Discovery"
+        ],
+        "parameters": [
+          {
+            "description": "Optional case-insensitive prefix query.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelCollectionResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "pagination": {
+                        "limit": 1,
+                        "num_results": 1,
+                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjAifQ"
+                      },
+                      "meta": {
+                        "as_of": "2026-08-24T20:42:08.555525205Z"
+                      },
+                      "data": [
+                        {
+                          "value": "google",
+                          "type": "company"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Service unavailable; retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/entities"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "freeuser-rate-limit-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        },
+        "operationId": "listEntities"
+      }
+    },
+    "/beans/regions": {
+      "get": {
+        "summary": "List region labels",
+        "description": "Lists values accepted by the corresponding Article filter.",
+        "tags": [
+          "Discovery"
+        ],
+        "parameters": [
+          {
+            "description": "Optional case-insensitive prefix query.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelCollectionResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "pagination": {
+                        "limit": 1,
+                        "num_results": 1,
+                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6IjAifQ"
+                      },
+                      "meta": {
+                        "as_of": "2026-08-24T20:42:08.555525205Z"
+                      },
+                      "data": [
+                        {
+                          "value": "middle_east",
+                          "type": "region"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Service unavailable; retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/regions"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "freeuser-rate-limit-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        },
+        "operationId": "listRegions"
+      }
+    },
+    "/beans/sentiments": {
+      "get": {
+        "operationId": "listSentiments",
+        "summary": "List sentiment labels",
+        "description": "Lists values accepted by the corresponding Article filter.",
+        "tags": [
+          "Discovery"
+        ],
+        "parameters": [
+          {
+            "description": "Optional case-insensitive prefix query.",
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum records per page. Default 20, max 100.",
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "description": "Opaque continuation token from pagination.next_cursor. Send it unchanged.",
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelCollectionResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "pagination": {
+                        "limit": 1,
+                        "num_results": 1,
+                        "next_cursor": "eyJ2IjoxLCJpZCI6bnVsbCwiayI6ImFjY2VwdGluZyJ9"
+                      },
+                      "meta": {
+                        "as_of": "2026-08-24T20:42:39.584296963Z"
+                      },
+                      "data": [
+                        {
+                          "value": "accepting",
+                          "type": "sentiment"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path or query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Service unavailable; retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/sentiments"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "freeuser-rate-limit-inbound",
+              "freeuser-quota-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        }
+      }
+    },
+    "/beans/health": {
+      "get": {
+        "summary": "Check API health",
+        "description": "Lightweight liveness probe. No authentication required.",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "examples": {
+                  "live": {
+                    "summary": "Live response sample",
+                    "value": {
+                      "status": "alive"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlRewriteHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "rewritePattern": "${env.BEANS_BASE_URL}/health"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "infra-rate-limit-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        },
+        "operationId": "healthCheck",
+        "parameters": [],
+        "security": []
+      }
+    },
+    "/beans/mcp": {
+      "post": {
+        "summary": "Beans MCP server",
+        "description": "Access the Beans Search API through MCP for research assistants, monitoring features, application workflows, and scheduled services. Use the same Cafecito API key as REST. General search and Article feeds have different controls; semantic matching is imperfect.",
+        "tags": [
+          "MCP"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "mcpServerHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "name": "cafecito-beans-mcp",
+              "version": "1.0",
+              "operations": [
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "searchContent"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getTopHeadlines"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getLatestNews"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getTrendingNews"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getArticle"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getSimilarArticles"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getArticleMentions"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getLatestArticles"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getTrendingArticles"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "listStories"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getStory"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "listStoryArticles"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "listSources"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "getSource"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "listCategories"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "listEntities"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "listRegions"
+                },
+                {
+                  "file": "./config/beans.oas.json",
+                  "id": "listSentiments"
+                }
+              ]
+            }
+          },
+          "policies": {
+            "inbound": [
+              "zuplo-api-key-inbound",
+              "gate-auth",
+              "freeuser-rate-limit-inbound",
+              "freeuser-quota-inbound",
+              "backend-api-key-inbound"
+            ]
+          }
+        },
+        "operationId": "beansMcp",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     }
   },

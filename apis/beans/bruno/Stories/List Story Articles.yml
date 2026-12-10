@@ -60,7 +60,7 @@ examples:
                 "content_type": "news",
                 "published_at": "2026-08-24T10:00:00Z",
                 "author": null,
-                "image_url": null,
+                "image": null,
                 "title": "Article headline",
                 "summary": "Article summary",
                 "categories": [
@@ -80,8 +80,8 @@ examples:
                   "domain": "publisher.example",
                   "name": "Publisher",
                   "description": null,
-                  "favicon_url": null,
-                  "rss_feed_url": null
+                  "favicon": null,
+                  "rssfeed": null
                 }
               }
             ]

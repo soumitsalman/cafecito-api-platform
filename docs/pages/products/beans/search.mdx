@@ -1,0 +1,88 @@
+---
+sidebar_label: Search integration
+title: Beans Search API — Integration Guide
+description: Integrate the Beans Search API into research assistants, monitoring features, application workflows, and scheduled services using supported controls and structured results.
+---
+
+Use the Beans Search API to retrieve public source material for research assistants, monitoring features, application workflows, and scheduled services. REST and [MCP](/guides/mcp-ai-agents) are access methods; this guide shows REST requests to `GET /beans/search`. Send a semantic query, consume the returned records, and preserve canonical URLs for citation. This guide describes general search; Article feed filters are a separate capability.
+
+Focus retrieval with the controls supported by each route. Semantic matching is imperfect: it can miss relevant material or return irrelevant results. Review the returned sources before using them in your app’s next step.
+
+## Make a search request
+
+```bash
+curl -sS --get "https://api.cafecito.tech/beans/search" \
+  -H "Authorization: Bearer YOUR-API-KEY" \
+  --data-urlencode "q=semiconductor supply pressure" \
+  --data-urlencode "limit=5"
+```
+
+```js
+const params = new URLSearchParams({ q: "semiconductor supply pressure", limit: "5" });
+const response = await fetch("https://api.cafecito.tech/beans/search?" + params, {
+  headers: { Authorization: "Bearer " + process.env.CAFECITO_API_KEY },
+});
+if (!response.ok) throw new Error(`HTTP ${response.status}`);
+const result = await response.json();
+for (const item of result.data) console.log(item.title, item.url);
+```
+
+```python
+import os
+import requests
+
+response = requests.get(
+    "https://api.cafecito.tech/beans/search",
+    params={"q": "semiconductor supply pressure", "limit": 5},
+    headers={"Authorization": "Bearer " + os.environ["CAFECITO_API_KEY"]},
+    timeout=120,
+)
+response.raise_for_status()
+for item in response.json()["data"]:
+    print(item["title"], item["url"])
+```
+
+## Supported query controls
+
+| Parameter | Behavior |
+|---|---|
+| `q` | Required query text, up to 2048 characters; semantic matching does not guarantee exact keywords |
+| `limit` | Send explicitly; integer from 1 to 100. The current endpoint rejects an omitted limit |
+| `from`, `to` | Optional publication dates in YYYY-MM-DD form; `to` includes the selected day in UTC and must not precede `from` |
+| `include_domains`, `exclude_domains` | CSV domain lists, where supported |
+| `language` | A single language hint; support varies |
+| `regions` | CSV location hints; interpretation varies |
+| `entities` | CSV terms that help express query intent; they are not strict entity filters on general search |
+
+There is no implicit publication-date window or language. General search does not support `content_type`, `tags`, `score_threshold`, `include_keywords`, or resumable `cursor` input. Do not rely on unrecognized parameters being rejected: an ignored field does not constrain the results. Use the [reference](/api/beans) for the supported interface.
+
+## Consume the result
+
+Illustrative response; this is not a guaranteed live result set:
+
+```json
+{
+  "data": [{
+    "url": "https://example.com/report",
+    "title": "Supply report",
+    "summary": "Available summary",
+    "content": "Available source text",
+    "published_at": "2026-12-10T08:00:00Z",
+    "site_name": "Example"
+  }],
+  "pagination": {"limit": 5, "num_results": 1, "next_cursor": null},
+  "meta": {"as_of": "2026-12-10T12:00:00Z"}
+}
+```
+
+Search records expose `url`, `title`, `summary`, and `content`; text can be empty when unavailable. Optional fields include `published_at`, `author`, `image`, `tags`, `language`, `kind`, `site_name`, and `favicon`. Unknown publication dates are omitted. Search does not return Article or Source UUIDs, a nested `source` object, or the Article field `content_type`.
+
+Use `pagination.num_results` for the number returned, not a total match count. Search always returns `pagination.next_cursor: null`; it provides one batch rather than a sequence of pages. A successful empty search returns HTTP 200 with `data: []`. Invalid required values or dates return HTTP 400; a failed search can return HTTP 500. Follow [retry guidance](/guides/api-conventions).
+
+## Choose search or an Article feed
+
+General search supports broad discovery. Article feeds provide supported content-type and metadata filtering, UUIDs, and cursor continuation. Use `/beans/articles/latest?content_type=lawsuit&limit=5` for available lawsuit Articles, or `/beans/news/latest?limit=5` for a news-only feed. A general search URL cannot be substituted for an Article UUID.
+
+Coverage, freshness, and field availability vary by source and record. Retrieval does not grant redistribution, archival, or training rights; follow the [Third-Party Content Policy](https://cafecito.tech/docs/third-party-content-policy/).
+
+[Explore workflows](/products/beans/scenarios) · [Common questions](/products/beans/faq) · [Get an API key](/start/api-keys)

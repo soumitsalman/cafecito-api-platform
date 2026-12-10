@@ -50,10 +50,10 @@ examples:
                 "source": {
                   "description": "",
                   "domain": "",
-                  "favicon_url": "",
+                  "favicon": "",
                   "id": "",
                   "name": "",
-                  "rss_feed_url": "",
+                  "rssfeed": "",
                   "url": ""
                 },
                 "title": "",

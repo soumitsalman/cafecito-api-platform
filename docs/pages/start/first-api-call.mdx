@@ -1,8 +1,7 @@
 ---
+title: "Make Your First API Call"
 description: Authenticate with a Bearer API key and make your first Beans or Espresso API request. No official SDK.
 ---
-
-# Make Your First API Call
 
 Cafecito uses one gateway (`https://api.cafecito.tech`) and `Authorization: Bearer` for authenticated REST and MCP. Health is public. See [reusable clients](/guides/client-patterns) when you need pagination, errors, and retries.
 
@@ -16,16 +15,16 @@ curl -sS "$BASE_URL/beans/health"
 curl -sS "$BASE_URL/espresso/health"
 ~~~
 
-## Beans: recent news & publisher articles
+## Beans: search and data discovery
 
 ~~~bash
-curl -sS --get "$BASE_URL/beans/articles/latest" \
-  --data-urlencode "content_type=news" \
+curl -sS --get "$BASE_URL/beans/search" \
+  --data-urlencode "q=semiconductor supply pressure" \
   --data-urlencode "limit=5" \
   -H "Authorization: Bearer $CAFECITO_API_KEY"
 ~~~
 
-Continue with the [Beans overview](/products/beans) or [Beans API reference](/api/beans). Beans collections return `pagination.next_cursor`.
+Continue with the [Beans overview](/products/beans) or [Beans API reference](/api/beans). Beans Search returns `pagination.next_cursor: null`; Article feeds support continuation.
 
 ## Espresso: market events and signals
 

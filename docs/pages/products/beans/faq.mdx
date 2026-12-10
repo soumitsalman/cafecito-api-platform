@@ -1,0 +1,53 @@
+---
+sidebar_label: FAQ
+title: Beans Search API — Developer FAQ
+description: Answers about the Beans Search API for research assistants, monitoring features, application workflows, and scheduled services, including controls, freshness, and REST or MCP access.
+---
+
+## What is Beans?
+
+Beans helps applications discover current public information, focus retrieval with supported controls, and consume structured results. General search, focused Article feeds, and source context help your app find material for its next step. [Start with Beans](/products/beans).
+
+## Who is Beans for?
+
+Developers building research assistants, monitoring features, application workflows, and scheduled services that consume public source material. REST and MCP are access methods for the Beans Search API. Conventional applications and AI agents can integrate through REST; compatible agent clients can use MCP.
+
+## How does Beans support precision?
+
+Precision depends on supported controls and source review. General search and Article feeds expose different controls. Article feeds support metadata filters and an optional `score_threshold`, recommended for better precision. Semantic `q` is imperfect: it can miss relevant material or return irrelevant results, and it does not guarantee literal words. Combining supported tags, entities, and regions narrows the scope. Stricter retrieval can reduce coverage, and no threshold guarantees correctness.
+
+## Does general search support every Article filter?
+
+No. General search has its own query controls, including domains and publication dates where supported. Content types, tags, and `score_threshold` belong to supported Article retrieval routes. General-search hints are not strict metadata filters. See the [search guide](/products/beans/search).
+
+## What does structured output mean?
+
+The API returns JSON records with named fields, canonical URLs, available text, and metadata inside a consistent collection envelope. Search results and Article records have different fields. Structured output does not imply complete fields or a verified factual database of every subject.
+
+## How current is the information?
+
+Availability and update timing vary by source and record. `published_at` is the source publication date when known; `meta.as_of` is the response observation time. Live access does not promise immediate indexing, that each source was fetched on this request, or a freshness SLA.
+
+## Can I monitor new content continuously?
+
+Poll latest or trending feeds and use supported filters. `from` sets an inclusive starting publication date; no supported `to` filter is provided because these feeds remain open to new publications. Feed cursors continue the selected listing; new requests refresh it. Beans does not provide a push subscription through these endpoints.
+
+## What content can I discover?
+
+General search discovers public source material. Article feeds can select supported types including news, blogs, press releases, lawsuits, financial and earnings reports, research, and official statements. Supported selectors are listed in the [API reference](/api/beans); coverage varies and is not exhaustive by type or jurisdiction. `/news` feeds automatically force `content_type=news`.
+
+## Do search results have Article IDs or pagination?
+
+General search results are identified by canonical URLs and always return `next_cursor: null`. Article feeds supply UUIDs and support cursor continuation. Select an Article UUID from a feed or Story before calling Article detail, similar Articles, or mentions.
+
+## Can I use REST and MCP with the same key?
+
+Yes. Use the same Cafecito API key for authenticated REST and hosted MCP calls. The Beans MCP endpoint is `https://api.cafecito.tech/beans/mcp`. Health is public. There is no official SDK; see [MCP tools](/guides/mcp-ai-agents) and [API keys](/start/api-keys).
+
+## How do Beans and Espresso differ?
+
+Beans retrieves public source material and coverage context. [Espresso](/products/espresso) provides structured Events, Signals, and their evidence. Related Articles and Stories are navigation aids, not automatic fact verification.
+
+## What are the limits and content-use terms?
+
+The free tier provides 100 requests/minute and 50,000 requests/month per authenticated user, shared across keys and REST/MCP access. See [pricing and limits](/guides/pricing-limits). Content availability does not confer redistribution, archival, or training rights; preserve canonical URLs and follow the [Third-Party Content Policy](https://cafecito.tech/docs/third-party-content-policy/).

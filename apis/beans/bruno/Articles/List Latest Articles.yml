@@ -7,11 +7,30 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/articles/latest?tags=startups&languages=en,es&sources=286d582d-d880-52b5-b2bf-acead419271a"
+  url: "{{baseUrl}}/articles/latest?languages=en&limit=5&from=2026-12-01&tags=startups&tags=nvidia&q=semiconductor+supply+pressure"
   params:
+    - name: languages
+      value: en
+      type: query
+    - name: limit
+      value: "5"
+      type: query
+    - name: from
+      value: 2026-12-01
+      type: query
     - name: tags
       value: startups
       type: query
+    - name: tags
+      value: nvidia
+      type: query
+    - name: q
+      value: semiconductor+supply+pressure
+      type: query
+    - name: score_threshold
+      value: ".65"
+      type: query
+      disabled: true
     - name: domains
       value: substack
       type: query
@@ -20,12 +39,18 @@ http:
       value: "true"
       type: query
       disabled: true
-    - name: languages
-      value: en,es
-      type: query
     - name: sources
       value: 286d582d-d880-52b5-b2bf-acead419271a
       type: query
+      disabled: true
+    - name: cursor
+      value: eyJ2IjoxLCJpZCI6IjNiNmZlYjIwLTYzNWUtNWQ4NC1hYTU0LWNjMDg2MWYwMWJhOSIsImMiOiIyMDI2LTEyLTA0VDA3OjUwOjI3WiJ9
+      type: query
+      disabled: true
+    - name: entities
+      value: jensen_huang
+      type: query
+      disabled: true
   auth: inherit
 
 settings:
@@ -33,12 +58,13 @@ settings:
   timeout: 0
   followRedirects: true
   maxRedirects: 5
+  forwardAuthorizationHeader: true
 
 examples:
   - name: 200 Response
     description: OK
     request:
-      url: "{{baseUrl}}/articles/latest"
+      url: "{{baseUrl}}/news/latest"
       method: GET
     response:
       status: 200
@@ -58,7 +84,7 @@ examples:
                 "content_type": "blog",
                 "entities": [],
                 "id": "",
-                "image_url": "",
+                "image": "",
                 "published_at": "",
                 "regions": [],
                 "sentiments": [],
@@ -66,10 +92,10 @@ examples:
                 "source": {
                   "description": "",
                   "domain": "",
-                  "favicon_url": "",
+                  "favicon": "",
                   "id": "",
                   "name": "",
-                  "rss_feed_url": "",
+                  "rssfeed": "",
                   "url": ""
                 },
                 "story_id": "",
@@ -99,7 +125,7 @@ examples:
   - name: 400 Response
     description: Bad Request
     request:
-      url: "{{baseUrl}}/articles/latest"
+      url: "{{baseUrl}}/news/latest"
       method: GET
     response:
       status: 400
@@ -119,7 +145,7 @@ examples:
   - name: 401 Response
     description: Unauthorized
     request:
-      url: "{{baseUrl}}/articles/latest"
+      url: "{{baseUrl}}/news/latest"
       method: GET
     response:
       status: 401
@@ -139,7 +165,7 @@ examples:
   - name: 429 Response
     description: Too Many Requests
     request:
-      url: "{{baseUrl}}/articles/latest"
+      url: "{{baseUrl}}/news/latest"
       method: GET
     response:
       status: 429
@@ -159,7 +185,7 @@ examples:
   - name: 500 Response
     description: Internal Server Error
     request:
-      url: "{{baseUrl}}/articles/latest"
+      url: "{{baseUrl}}/news/latest"
       method: GET
     response:
       status: 500
@@ -186,4 +212,4 @@ docs: |-
   Time: this feed uses a fixed recent seven-day UTC publication window; from and to are not accepted.
   Sort/pagination: newest published_at first; follow pagination.next_cursor unchanged as cursor. limit defaults to 20 and is capped at 100.
   Missing fields: Article enrichment and Source metadata are nullable; content requires full_content=true and availability.
-  Next step: use GET /articles/{id} for detail or GET /articles/trending when attention matters more than recency.
+  Next step: use GET /articles/{id} for detail or GET /news/trending when attention matters more than recency.

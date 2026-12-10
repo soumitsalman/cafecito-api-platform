@@ -169,4 +169,4 @@ docs: |-
   Time: from and to are inclusive UTC observation-date bounds in YYYY-MM-DD.
   Sort/pagination: observed-time order; follow pagination.next_cursor unchanged as cursor. limit defaults to 20 and is capped at 100.
   Missing fields: forum and engagement metrics may be null; empty results are HTTP 200 with data: [].
-  Next step: use GET /articles/{id} to return to the Article citation or GET /articles/trending for aggregate attention ranking.
+  Next step: use GET /articles/{id} to return to the Article citation or GET /news/trending for aggregate attention ranking.

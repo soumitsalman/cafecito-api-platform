@@ -3,16 +3,19 @@ import { exists, issue, readText, rel } from "./verify-doc-lib.mjs";
 
 const POSITIONING = {
   beans:
-    "Beans is a public-information discovery API for news, blogs, financial and earnings reports, litigation and lawsuits, official statements, research, technical documents, and related coverage context.",
+    "Beans helps applications discover current public information, focus retrieval with supported controls, and consume structured results.",
   espresso:
     "Espresso is a market and business intelligence API for discovering market actions, signals, and tracing concrete evidence.",
 };
 
 const SITE_METADATA = {
   description:
-    "Cafecito developer docs for Beans public-information discovery, Espresso market, business, event, and news intelligence APIs, and their MCP servers.",
+    "Build with Cafecito: Beans Search API for public source material, supported search controls, and structured results; Espresso for structured Events and Signals. Access both through REST or MCP.",
   keywords: [
-    "news API",
+    "search API",
+      "data discovery API",
+      "structured search results",
+      "news API",
     "public information API",
     "article search API",
     "earnings reports API",
@@ -37,7 +40,12 @@ const TARGETS = [
   },
   {
     file: "docs/pages/products/beans/overview.mdx",
-    required: [POSITIONING.beans],
+    required: [
+      "Beans — Search and Data Discovery",
+      "Your app called. It needs search.",
+      "Search and data discovery built around what your application needs to do.",
+      "Find current public information, narrow your scope with supported filters, and bring structured results into your app’s next step.",
+    ],
   },
   {
     file: "docs/pages/products/espresso/overview.mdx",

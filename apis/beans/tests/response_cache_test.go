@@ -44,7 +44,7 @@ func TestResponseCacheAllPublicRoutes(t *testing.T) {
 	responseCache, err := shared.NewResponseCache()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, responseCache.Store.Flush()) })
-	engine := router.NewRouter(database, embedder, map[string]string{"X-API-KEY": "cache-test"}, responseCache)
+	engine := router.NewRouter(database, embedder, map[string]string{"X-API-KEY": "cache-test"}, testSearchEngine(nil, nil), responseCache)
 	sources := cacheGET(engine, "/sources", "cache-test")
 	require.Equal(t, 200, sources.Code, sources.Body.String())
 	stories := cacheGET(engine, "/stories", "cache-test")
@@ -58,7 +58,7 @@ func TestResponseCacheAllPublicRoutes(t *testing.T) {
 	require.NotEmpty(t, story_page.Data)
 	article := fixtureArticleIDs[0].String()
 	story := story_page.Data[0].ID
-	paths := []string{"/categories", "/entities", "/regions", "/sentiments", "/sources", "/sources/" + fixtureSourceTech.String(), "/articles/search", "/articles/latest", "/articles/trending", "/articles/" + article, "/articles/" + article + "/similar", "/articles/" + article + "/mentions", "/news/top-headlines", "/news/latest", "/news/trending", "/stories", "/stories/" + story, "/stories/" + story + "/articles"}
+	paths := []string{"/categories", "/entities", "/regions", "/sentiments", "/sources", "/sources/" + fixtureSourceTech.String(), "/search?q=technology&limit=20", "/articles/latest?content_type=blog", "/articles/trending?content_type=blog", "/articles/" + article, "/articles/" + article + "/similar", "/articles/" + article + "/mentions", "/news/top-headlines", "/news/latest", "/news/trending", "/stories", "/stories/" + story, "/stories/" + story + "/articles"}
 	warmed := make(map[string]string)
 	for _, path := range paths {
 		response := cacheGET(engine, path, "cache-test")
@@ -66,13 +66,13 @@ func TestResponseCacheAllPublicRoutes(t *testing.T) {
 		warmed[path] = response.Body.String()
 	}
 	// Raw URI keys deliberately distinguish explicit defaults from omission.
-	defaults := cacheGET(engine, "/articles/latest?limit=20&full_content=false", "cache-test")
-	require.NotEqual(t, warmed["/articles/latest"], defaults.Body.String())
-	first := cacheGET(engine, "/articles/search?q=technology&score_threshold=0.1&limit=20", "cache-test")
+	defaults := cacheGET(engine, "/articles/latest?content_type=blog&limit=20&full_content=false", "cache-test")
+	require.NotEqual(t, warmed["/articles/latest?content_type=blog"], defaults.Body.String())
+	first := cacheGET(engine, "/news/latest?q=technology&limit=20", "cache-test")
 	require.Equal(t, 200, first.Code, first.Body.String())
 	calls_after_miss := embedder.calls.Load()
 	require.Positive(t, calls_after_miss)
-	second := cacheGET(engine, "/articles/search?q=technology&score_threshold=0.1&limit=20", "cache-test")
+	second := cacheGET(engine, "/news/latest?q=technology&limit=20", "cache-test")
 	require.Equal(t, first.Body.String(), second.Body.String())
 	require.Equal(t, calls_after_miss, embedder.calls.Load())
 	// Distinct projection, identity, and unknown parameters must not reuse a success.
@@ -92,6 +92,6 @@ func TestResponseCacheAllPublicRoutes(t *testing.T) {
 	}
 	require.Equal(t, 401, cacheGET(engine, "/sources", "wrong").Code)
 	require.Equal(t, 400, cacheGET(engine, "/sources?cursor=invalid", "cache-test").Code)
-	require.Equal(t, 400, cacheGET(engine, "/news/latest?content_type=blog", "cache-test").Code)
+	require.Equal(t, 200, cacheGET(engine, "/news/latest?content_type=blog", "cache-test").Code)
 	require.Equal(t, 200, cacheGET(engine, "/health", "").Code)
 }

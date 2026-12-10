@@ -4,9 +4,10 @@ info:
   seq: 1
   tags:
     - Stories
+
 http:
   method: GET
-  url: "{{baseUrl}}/stories"
+  url: "{{baseUrl}}/stories?q=technology&min_article_count=2&limit=5&from=2026-12-01&languages=en,es"
   params:
     - name: q
       value: technology
@@ -15,19 +16,23 @@ http:
       value: "2"
       type: query
     - name: limit
-      value: "20"
+      value: "5"
+      type: query
+    - name: from
+      value: 2026-12-01
       type: query
     - name: languages
       value: en,es
       type: query
-      disabled: true
   auth: inherit
+
 settings:
   encodeUrl: true
   timeout: 0
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
 examples:
   - name: 200 Response
     description: OK
@@ -152,24 +157,12 @@ examples:
               "message": ""
             }
           }
-docs: >-
+
+docs: |-
   Answers: Which related-coverage Stories match this query?
-
-  Returns: A cursor-paginated Story collection. Each data item has a stable
-  Story UUID; member Articles are retrieved separately.
-
-  Use when: a news workflow needs to group related publisher coverage before
-  selecting a Story.
-
-  Request parameters: q is optional natural-language Story search text;
-  min_article_count defaults to 2; limit is 1-100; cursor continues the same
-  query.
-
-  Do not use when: one known Story UUID is already available; use GET
-  /stories/{id} or GET /stories/{id}/articles.
-
-  Response handoff: preserve data[].id as an opaque UUID for the Story detail
-  and member-Article calls.
-
-  Next step: call GET /stories/{id} for Story metadata or GET
-  /stories/{id}/articles for member Articles.
+  Returns: A cursor-paginated Story collection. Each data item has a stable Story UUID; member Articles are retrieved separately.
+  Use when: a news workflow needs to group related publisher coverage before selecting a Story.
+  Request parameters: q is optional natural-language Story search text; min_article_count defaults to 2; limit is 1-100; cursor continues the same query.
+  Do not use when: one known Story UUID is already available; use GET /stories/{id} or GET /stories/{id}/articles.
+  Response handoff: preserve data[].id as an opaque UUID for the Story detail and member-Article calls.
+  Next step: call GET /stories/{id} for Story metadata or GET /stories/{id}/articles for member Articles.

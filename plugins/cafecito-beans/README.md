@@ -1,6 +1,6 @@
 # Cafecito Beans for Cursor and Grok Build
 
-Discover what publishers have reported across news, blogs, financial and earnings reports, litigation, official statements, research, and technical documents. Beans connects Article reading with related coverage, cross-publisher Stories, Source details, and external Mentions. The hosted [Beans MCP server](https://developer.cafecito.tech/api/beans/mcp) supplies the tools; no local server or SDK is required.
+Beans is a search and data discovery engine for applications that need current public information during execution. Use general search for URL-based results, Article feeds for focused content and metadata filtering, and Sources and Stories for coverage context. The hosted [Beans MCP server](https://api.cafecito.tech/beans/mcp) uses the same API key as REST. See the [search guide](https://developer.cafecito.tech/products/beans/search) and [FAQ](https://developer.cafecito.tech/products/beans/faq).
 
 ## Connect in Cursor
 
@@ -51,25 +51,30 @@ Keep the key out of prompts and repository files. Missing or invalid keys return
 | "Show recent earnings reports from this publisher." | `beans-source-monitoring` |
 | "Find lawsuits and official statements about this company since the start of the month." | `beans-source-monitoring` |
 
-The skills guide tool selection and follow-up calls. Beans collections use cursor pagination and include `meta.as_of` for snapshot freshness. Coverage and update timing vary by source. Beans provides publisher material; Cafecito's Espresso product handles structured Events, Signals, impact, and outlook.
+The skills guide tool selection and follow-up calls. Beans includes meta.as_of for snapshot freshness. Search returns canonical URLs without Article UUIDs or guaranteed continuation; indexed feeds and Story collections retain cursor pagination. Coverage and update timing vary by source. Beans provides publisher material; Cafecito's Espresso product handles structured Events, Signals, impact, and outlook.
 
 In Grok Build, invoke `/beans-research`, `/beans-story-coverage`, or `/beans-source-monitoring` to select a workflow explicitly. Each skill also describes when Grok should use it automatically.
 
 ## Filter by content type
 
-Beans accepts these 14 `content_type` values in requests:
+Article feed tools accept an optional content_type from these 27 values. General search does not support content_type:
 
 | Material | Values |
 | --- | --- |
 | News and blogs | `news`, `blog` |
-| Financial updates | `earnings_report`, `financial_report` |
-| Legal and regulatory | `lawsuit`, `enforcement_action`, `contract` |
-| Corporate communications | `official_statement`, `press_release` |
+| Jobs | `job` |
+| Financial updates | `earnings_report`, `financial_report`, `sec_filing` |
+| Procurement | `procurement_notice`, `contract` |
+| Courts and enforcement | `lawsuit`, `court_opinion`, `enforcement_action` |
+| Legislation | `legislative_bill`, `legislative_proposal`, `enacted_law`, `legislative_record` |
+| Regulation | `regulation`, `rulemaking_notice` |
+| Government records and hearings | `government_report`, `budget_document`, `hearing` |
+| Official communications | `official_statement`, `press_release` |
 | Research and technical | `research_paper`, `technical_documentation`, `whitepaper` |
 | Audio and sites | `podcast`, `site` |
 
-Use one value per request, or omit `content_type` for broad coverage. For multiple types, make separate calls. The filter is available on Article search, latest and trending Article feeds, similar Articles, Stories, and Story Articles. Top headlines is already news only and does not accept it. See `beans-source-monitoring` for agent guidance.
+Use one value per Article feed request; searchContent requires q and an explicit limit and has no content-type selector. For multiple Article types, make separate feed calls. Feed tools are getLatestArticles and getTrendingArticles. Similar Articles, Stories, and Story Articles retain their documented filters. Top headlines is news only and does not accept content_type. See `beans-source-monitoring` for agent guidance.
 
-See the [Beans overview](https://developer.cafecito.tech/products/beans), [workflow examples](https://developer.cafecito.tech/products/beans/scenarios), and [MCP guide](https://developer.cafecito.tech/guides/mcp-ai-agents) for the current contract and all 16 exported tools.
+See the [Beans overview](https://developer.cafecito.tech/products/beans), [workflow examples](https://developer.cafecito.tech/products/beans/scenarios), and [MCP guide](https://developer.cafecito.tech/guides/mcp-ai-agents) for the current contract and all 18 exported tools.
 
 The plugin source is MIT licensed under this repository's [license](../../LICENSE). Hosted API access and third-party content follow the Cafecito service terms and content policy linked in the repository's root README.

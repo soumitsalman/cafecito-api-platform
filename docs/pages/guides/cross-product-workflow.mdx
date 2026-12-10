@@ -1,10 +1,11 @@
 ---
-description: Sequence Beans publisher coverage into Espresso Events, Signals, and evidence. Contains Beans → Espresso evidence path. Same API key; no official SDK. 
+title: "Cross-product Workflow"
+description: Combine public source material from the Beans Search API with Espresso’s structured Events, Signals, and evidence in research assistants, monitoring features, and application workflows.
 ---
 
-# Cross-product Workflow
+Use the Beans Search API when your research assistant, monitoring feature, application workflow, or scheduled service needs **public source material**. Use Espresso for structured Events and Signals: **what happened**, **what it may mean**, and **what supports that claim**. REST and MCP are access methods; one Cafecito API key authenticates both REST APIs and both MCP servers.
 
-Use Beans when you need **what publishers published**. Use Espresso when you need **what happened**, **what it may mean**, and **what supports that claim**. One API key authenticates both REST and both MCP servers.
+Focus Beans retrieval with the controls supported by the selected search or Article-feed route. Semantic matching is imperfect. Review source material and available evidence before using results; coverage, freshness, and fields vary, and retrieval does not grant downstream content rights. Follow the [Third-Party Content Policy](https://cafecito.tech/docs/third-party-content-policy/).
 
 Tool names match the hosted MCP catalogs on [MCP and AI agents](/guides/mcp-ai-agents). Shared transport rules live on [API conventions](/guides/api-conventions).
 
@@ -27,10 +28,10 @@ Beans Story tools do not return Espresso Events. Espresso evidence is not a Bean
 Run this when the user starts from publisher coverage and then needs structured confirmation or supporting records.
 
 1. **Find publisher coverage (Beans).**  
-   Use `searchArticles`, `getLatestArticles`, `getTopHeadlines`, `getTrendingArticles`, or `listStories`. Optionally narrow with discovery tools (`listCategories`, `listEntities`, `listRegions`, `listSentiments`).
+   Use `searchContent`, `getLatestArticles`, `getTopHeadlines`, `getTrendingArticles`, or `listStories`. Optionally narrow with discovery tools (`listCategories`, `listEntities`, `listRegions`, `listSentiments`).
 
 2. **Select identifiers (Beans).**  
-   Take `data[].id` for Articles or Stories. Call `getArticle` for a selected Article UUID. For a Story, call `getStory` then `listStoryArticles` if member Articles are required. Keep canonical Article `url` values for citation.
+   Search results provide canonical URLs, not Article UUIDs. Take `data[].id` from Article feeds or Story collections for indexed detail calls. Call `getArticle` for a selected Article UUID. For a Story, call `getStory` then `listStoryArticles` if member Articles are required. Keep canonical Article `url` values for citation.
 
 3. **Formulate the intelligence question (Espresso).**  
    Copy the topic, entity names, and region names the user (or the selected Articles) actually used. Do not assume a Beans Article UUID is an Espresso Event UUID.
@@ -52,7 +53,7 @@ Run this when the user starts from publisher coverage and then needs structured 
    - Structured claim: Espresso Event/Signal IDs plus evidence URLs and `getIntelligenceSource` when provenance metadata is required.
 
 9. **Paginate independently.**  
-   Beans and Espresso cursors are not interchangeable. Send each product's `pagination.next_cursor` unchanged on the same route or tool.
+   Beans Search has no guaranteed continuation. Feed and Espresso cursors are not interchangeable. Send each product's `pagination.next_cursor` unchanged on the same route or tool.
 
 ## Complete composite client
 
@@ -73,7 +74,7 @@ async function get(path, params = {}) {
 }
 
 const [articles, events, signals] = await Promise.all([
-  get("/beans/articles/search", { q: topic, limit: 5 }),
+  get("/beans/search", { q: topic, limit: 5 }),
   get("/espresso/events", { q: topic, limit: 5 }),
   get("/espresso/signals", { q: topic, limit: 5 }),
 ]);
@@ -106,7 +107,7 @@ def get(path, params=None):
     response.raise_for_status()
     return response.json()
 
-articles = get("/beans/articles/search", {"q": topic, "limit": 5})
+articles = get("/beans/search", {"q": topic, "limit": 5})
 events = get("/espresso/events", {"q": topic, "limit": 5})
 signals = get("/espresso/signals", {"q": topic, "limit": 5})
 event = (events.get("data") or [None])[0]
@@ -128,7 +129,7 @@ Node 18+ provides `fetch`; the Python program requires the `requests` package. T
 
 | Step | MCP tool | REST |
 | --- | --- | --- |
-| Publisher search | `searchArticles` | `GET /beans/articles/search` |
+| Publisher search | `searchContent` | `GET /beans/search` |
 | Story cluster | `listStories` / `getStory` / `listStoryArticles` | `GET /beans/stories`, `GET /beans/stories/{id}`, `GET /beans/stories/{id}/articles` |
 | Article detail | `getArticle` | `GET /beans/articles/{id}` |
 | What happened | `searchEvents` / `getEvent` | `GET /espresso/events`, `GET /espresso/events/{event_id}` |

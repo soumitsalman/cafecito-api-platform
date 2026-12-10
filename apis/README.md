@@ -11,6 +11,8 @@ Public product docs: [Beans overview](../docs/pages/products/beans/overview.mdx)
 
 ## Local run
 
+Go **1.26 or newer** is required; all backend packages share `apis/go.mod`.
+
 Required: `PG_CONNECTION_STRING`. Optional: `EMBEDDER_BASE_URL`, `EMBEDDER_API_KEY`, `EMBEDDER_MODEL`, `PORT`, `API_KEY`.
 
 `API_KEY` is semicolon-separated `Header=Value` pairs for the **backend** process. Public clients authenticate with a Bearer API key at the gateway. Do not document preview backend headers on public surfaces. If `API_KEY` is unset, backend auth is disabled.
@@ -62,7 +64,7 @@ Shared collection envelope (both products): `{ data, pagination, meta }` with `p
 
 Product-specific notes:
 
-- **Beans:** `meta.as_of` is required on collections. Feed routes (`/articles/latest`, `/articles/trending`, `/news/latest`, `/news/trending`, `/news/top-headlines`) reject `ids`, `urls`, `from`, and `to`. `/news/latest`, `/news/trending`, and `/news/top-headlines` additionally reject `content_type` and are fixed to news. `/news/top-headlines` uses a 24-hour window. Keep the `/news/...` feed routes on the backend. `content_type=post` as a request filter returns 400; `post` may still appear on Article responses. Unknown or route-inapplicable query parameters return 400.
+- **Beans:** Search and data discovery for applications. General `/search` requires `q` and an explicit `limit`; Article feeds use `/articles/latest` and `/articles/trending` with optional content_type. Specialized `/news` feeds force news automatically. Feed `score_threshold` is optional. Metadata filters and search hints differ; undocumented fields may be ignored. Collections include meta.as_of.
 - **Espresso:** Formats via `response_type`: `json` (default), `yaml`, `toon` (same logical payload). Event/Signal stable core: `id`, `kind`, `created_at`, `tags`. Conditional: `summary`, `source`, `links`, `counts`. Ignore unknown extension fields. There is no public Actions route.
 
 ## Layout
@@ -84,8 +86,7 @@ Internal persistence and retrieval details stay in each service `db/` package an
 Beans and Espresso use `gin-contrib/cache` v1.4.4 directly for their public data
 GET handlers: `CachePage` captures/replays responses and the library's persistence
 stores handle storage and expiry. Authentication runs before caching. Health,
-Swagger, and `/preview` are excluded. Existing three-argument `NewRouter` callers
-remain uncached; the optional fourth argument is a `*shared.ResponseCache` wrapper.
+Swagger, and `/preview` are excluded. Espresso retains its existing router constructor. Beans NewRouter takes a concrete SearchEngine as its fourth argument; the optional following argument is a shared.ResponseCache wrapper.
 
 | Environment variable | Default | Behavior |
 |---|---|---|
@@ -154,3 +155,52 @@ isolated Redis/Postgres fixtures; Beans needed the existing database-only
 `ideology` fixture compatibility overlay. Stress tests against the running local
 service and the Espresso live-embedder router test were excluded. See the design
 record's validation section for the precise limits.
+
+## Beans Search
+
+Search runs inside the existing Beans HTTP process. `beans/search/engine.go` owns selection; `adapters/` contains Exa, Jina, and Tavily clients; `journal/` contains processing and analytics writers. Tests belong in `beans/tests/`. There is no standalone Search CLI or nested module.
+
+| Backend route | Public route | Purpose |
+|---|---|---|
+| `/search` | `/beans/search` | General search; required q and explicit limit |
+| `/articles/latest` | `/beans/articles/latest` | Article feed with optional content_type |
+| `/articles/trending` | `/beans/articles/trending` | Attention-ranked Article feed |
+| `/news/latest`, `/news/trending` | `/beans/news/latest`, `/beans/news/trending` | Specialized feeds forcing content_type=news |
+
+### Search parameters and response
+
+General search binds `q`, `limit`, `from`, `to`, `include_domains`, `exclude_domains`, `language`, `regions`, and `entities`. Send limit explicitly from 1 to 100; the current binding rejects an omitted limit. Lists use CSV. Entity terms enrich query intent rather than filtering entities strictly. The router dispatches general search to SearchEngine; the former type-based router dispatch and typed search routes are inactive.
+
+```text
+GET /search?q=energy&include_domains=example.com&limit=5
+GET /articles/latest?content_type=earnings_report&limit=5
+```
+
+Search items use url, title, summary, content, and available published_at, author, image, tags, language, kind, site_name, and favicon. Unknown publication dates are omitted. Search does not return Article UUIDs, image_url, content_type, or a nested source. The collection envelope remains data/pagination/meta; next_cursor is always null. Search has no supported cursor input. Article feeds retain cursor continuation and their distinct Article schema.
+
+### Selection and limitations
+
+SearchEngine tries configured providers and returns a successful batch according to its selection policy. Results are not pooled into an exhaustive dataset. Domain, date, language, and region support vary; no strict cross-provider metadata matching is promised. For content types, tags, and other indexed filters, use Article feeds. See [the search guide](../docs/pages/products/beans/search.mdx) and [Beans FAQ](../docs/pages/products/beans/faq.mdx).
+
+### Configuration and journal lifecycle
+
+| Variable | Behavior |
+|---|---|
+| `EXA_API_KEY`, `JINA_API_KEY`, `TAVILY_API_KEY` | Enable the corresponding optional provider |
+| `INDEXING_CACHE_CONNECTION_STRING` | Enable the processing journal |
+| `ANALYTICS_CACHE_LOCAL_DIR` | Enable local Vortex query/result files |
+
+Only configured, successfully initialized providers are registered. General search needs a usable search provider. Article feeds remain a separate indexed retrieval capability.
+
+Processing and analytics journals are write-only. Their methods are synchronous; the engine invokes them asynchronously with copied inputs and a background context bounded to five minutes, logs errors, and drains journal writes after HTTP handlers finish before closing resources. Both writers receive each successful provider attempt, including empty or unselected batches; analytics rows represent attempts rather than HTTP request totals. Processing rows retain state `raw`. Analytics writes local Vortex files and rotates after 1024 rows are exceeded. S3 upload, analytics embeddings, duration, and cost capture remain unimplemented. SearchEngine has no mutex. Its WaitGroup drains journal writes; Close is called once after all HTTP handlers drain, and must not run concurrently with Search. The analytics journal retains its mutex. The existing HTTP response cache remains separate; hits skip search attempts and their analytics writes.
+
+
+
+```bash
+cd apis
+go mod verify
+go build ./beans ./espresso
+go test ./beans/tests/... -count=1 -timeout 20m
+```
+
+Tests require the isolated Beans Postgres/pgvector fixture described above. Search tests use fake providers; live paid provider calls are not required. Regenerate Swagger and run the root contract/documentation checks after public changes.

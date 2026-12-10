@@ -91,6 +91,8 @@ export const FORBIDDEN_PUBLIC_PATTERNS = [
 ];
 
 export const REQUIRED_GENERATED_SLUGS = [
+  "/products/beans/search",
+  "/products/beans/faq",
   "/start",
   "/products/beans",
   "/products/espresso",
@@ -237,7 +239,26 @@ export function queryParamNames(oas, operation) {
 export function findOperation(ops, method, requestPath) {
   const m = method.toUpperCase();
   const want = templateKey(requestPath);
-  return ops.find((op) => op.method === m && templateKey(op.path) === want);
+  const exact = ops.find((op) => op.method === m && templateKey(op.path) === want);
+  if (exact) return exact;
+  // Content-type routes now document concrete examples such as /beans/news/latest.
+  // Keep the existing identifier-placeholder checks for other route families.
+  const requested = requestPath.split("/");
+  return ops.find((op) => {
+    if (op.method !== m || !op.path.includes("{content_type}")) return false;
+    const segments = op.path.split("/");
+    if (segments.length !== requested.length) return false;
+    return segments.every((segment, index) => {
+      if (segment !== "{content_type}") return segment === requested[index];
+      const value = requested[index];
+      if (!value || value === "beans" || value === "articles") return false;
+      const param = [...op.pathItemParameters, ...op.parameters].find(
+        (item) => item.in === "path" && item.name === "content_type",
+      );
+      const values = param?.schema?.enum ?? param?.enum;
+      return !values || values.includes(value);
+    });
+  });
 }
 
 export function extractJsonValues(text) {

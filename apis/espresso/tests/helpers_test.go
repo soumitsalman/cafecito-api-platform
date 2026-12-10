@@ -343,9 +343,9 @@ var test_query_embedding = []float32{
 func setupTestDB(t *testing.T) *db.Cupboard {
 	t.Helper()
 	_ = godotenv.Load("../.env")
-	conn_str := os.Getenv("PG_CONNECTION_STRING")
+	conn_str := os.Getenv("ESPRESSODB_CONNECTION_STRING")
 	if conn_str == "" {
-		t.Skip("skipping integration test: PG_CONNECTION_STRING not set")
+		t.Skip("skipping integration test: ESPRESSODB_CONNECTION_STRING not set")
 	}
 	return db.NewCupboard(context.Background(), conn_str)
 }

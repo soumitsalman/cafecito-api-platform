@@ -10,7 +10,7 @@ Add the following object to the `plugins` array in xAI's `.grok-plugin/marketpla
 {
   "name": "cafecito-beans",
   "version": "1.0.0",
-  "description": "Discover publisher articles across news, reports, research, and official statements; explore stories, sources, related coverage, and mentions with Beans MCP.",
+  "description": "Search and discover current public information for applications with structured results, focused Article feeds, sources, and coverage context through Beans MCP.",
   "category": "research",
   "source": {
     "source": "url",
@@ -40,7 +40,7 @@ Keep discovery keywords specific to Cafecito. xAI uses keywords and domains to s
 
 Beans connects Grok Build to Cafecito's hosted, read-only public-information MCP server. It includes three skills for article research, cross-publisher story coverage, and publisher or document-type searches. The skills cover tool selection, follow-up calls, source attribution, freshness, and cursor pagination.
 
-Supported request content types are `news`, `blog`, `earnings_report`, `financial_report`, `lawsuit`, `enforcement_action`, `contract`, `official_statement`, `press_release`, `research_paper`, `technical_documentation`, `whitepaper`, `podcast`, and `site`.
+Supported request content types are `blog`, `budget_document`, `contract`, `court_opinion`, `earnings_report`, `enacted_law`, `enforcement_action`, `financial_report`, `government_report`, `hearing`, `job`, `lawsuit`, `legislative_bill`, `legislative_proposal`, `legislative_record`, `news`, `official_statement`, `podcast`, `press_release`, `procurement_notice`, `regulation`, `research_paper`, `rulemaking_notice`, `sec_filing`, `site`, `technical_documentation`, and `whitepaper`.
 
 The MCP endpoint is `https://api.cafecito.tech/beans/mcp`. Users obtain their own API key from [Cafecito API Keys](https://developer.cafecito.tech/settings/api-keys) and set `CAFECITO_API_KEY` before starting Grok. The plugin sends the key as an Authorization Bearer header to that endpoint. It requires no local executable, install script, lifecycle hook, or OAuth client. The plugin source uses this repository's MIT license; hosted API access and publisher content follow Cafecito's service terms and content policy.
 

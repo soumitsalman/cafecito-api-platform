@@ -1,11 +1,10 @@
 ---
+title: "Create an API Key"
 description: Create a API key and use it as Bearer token to authenticate against Beans and Espresso REST and MCP. Health routes stay public and does not need API Keys.
 ---
 
 import { Button } from "zudoku/ui/Button";
 import { Stepper } from "zudoku/ui/Stepper";
-
-# Create an API Key
 
 One Cafecito API key authenticates every **live** product: Beans and Espresso REST, plus `https://api.cafecito.tech/beans/mcp` and `https://api.cafecito.tech/espresso/mcp`. Cortado is a future product and do not accept this key yet.
 
@@ -22,7 +21,7 @@ Use of the service is governed by the [Terms of Service](https://cafecito.tech/d
 ## Example
 
 ~~~bash
-curl -s --get "https://api.cafecito.tech/beans/articles/latest" \
+curl -s --get "https://api.cafecito.tech/beans/news/latest" \
   --data-urlencode "limit=5" \
   -H "Authorization: Bearer YOUR-API-KEY"
 ~~~

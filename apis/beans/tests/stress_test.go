@@ -31,7 +31,7 @@ type stressEndpoint struct {
 }
 
 var stress_endpoints = []stressEndpoint{
-	{path: ROUTE_SEARCH, accepts_q: true, accepts_tags: true, accepts_from: true},
+	{path: ROUTE_SEARCH, accepts_from: true},
 	{path: ROUTE_LATEST, accepts_q: true, accepts_tags: true},
 	{path: ROUTE_TRENDING, accepts_q: true, accepts_tags: true},
 	{path: ROUTE_HEADLINES, accepts_q: true, accepts_tags: true},
@@ -88,6 +88,9 @@ type stressResult struct {
 
 func buildStressURL(base_url string, ep stressEndpoint, rng *rand.Rand) string {
 	params := url.Values{}
+	if ep.path == ROUTE_SEARCH {
+		params.Set("q", sample_queries[rng.Intn(len(sample_queries))])
+	}
 
 	if ep.accepts_q && rng.Intn(2) == 0 {
 		params.Set("q", sample_queries[rng.Intn(len(sample_queries))])

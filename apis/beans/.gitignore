@@ -8,5 +8,10 @@
 .beansack
 .tools
 nlp/.proto
-beansapi
-.models/
+/.models
+/.opencode
+/.codex
+/.claude
+/.cursor
+/.env
+/.tmp

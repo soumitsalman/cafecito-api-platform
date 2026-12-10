@@ -74,3 +74,22 @@ func DecodeCursor(raw string) (*Cursor, error) {
 func (c *Cursor) IsZero() bool {
 	return c.Version != _CURSOR_VERSION || (c.ID == uuid.Nil && c.TextKey == "")
 }
+
+// finalizePage trims to limit and encodes a next cursor from the last returned row when more rows exist.
+// A non-positive limit returns every row and no next cursor (unbounded callers).
+func finalizePage[T any](rows []T, limit int, cursor_of func(item T) *Cursor) Page[T] {
+	if limit <= 0 {
+		return Page[T]{Items: rows}
+	}
+	items := rows
+	has_next := false
+	if len(rows) > limit {
+		items = rows[:limit]
+		has_next = true
+	}
+	var next *Cursor
+	if has_next && len(items) > 0 {
+		next = cursor_of(items[len(items)-1])
+	}
+	return Page[T]{Items: items, NextCursor: next}
+}

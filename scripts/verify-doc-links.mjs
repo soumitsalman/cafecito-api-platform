@@ -9,6 +9,10 @@ export async function checkLinks(ctx) {
   const pagesRoot = ctx.pagesDir;
 
   for (const file of ctx.linkFiles) {
+    if (!(await exists(file))) {
+      issues.push(issue(check, rel(ctx.root, file), "missing link source file"));
+      continue;
+    }
     const text = await readText(file);
     const loc = rel(ctx.root, file);
     for (const { href } of mdLinks(text)) {

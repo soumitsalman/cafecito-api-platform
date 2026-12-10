@@ -18,6 +18,11 @@ primary_region = 'iad'
   RESPONSE_CACHE_TTL = '2h'
   EMBEDDER_BASE_URL = 'http://cafecito-embedder-api.flycast'
   EMBEDDER_MODEL = 'F2LLM-v2-80M'
+  
+[mounts]
+  source = 'analytics_data'
+  destination = '/data'
+  initial_size = '5gb'
 
 [http_service]
   internal_port = 8080

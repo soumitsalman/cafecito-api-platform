@@ -1,8 +1,7 @@
 ---
+title: "Reusable API Clients"
 description: Node, Python, and cURL patterns for Bearer auth, pagination, errors, and retries. Cafecito does not ship an official SDK.
 ---
-
-# Reusable API Clients
 
 Cafecito does **not** need an official SDK. Use REST APIs (and MCP where you need tool calling) directly. Change only the path and query for each product call.
 
@@ -142,12 +141,12 @@ curl -sS "$BASE_URL/beans/health"
 curl -sS "$BASE_URL/espresso/health"
 
 # Authenticated collection
-curl -sS --get "$BASE_URL/beans/articles/latest" \
+curl -sS --get "$BASE_URL/beans/news/latest" \
   --data-urlencode "limit=5" \
   -H "Authorization: Bearer $CAFECITO_API_KEY"
 
 # Continue: paste pagination.next_cursor unchanged
-curl -sS --get "$BASE_URL/beans/articles/latest" \
+curl -sS --get "$BASE_URL/beans/news/latest" \
   --data-urlencode "limit=5" \
   --data-urlencode "cursor=OPAQUE_NEXT_CURSOR" \
   -H "Authorization: Bearer $CAFECITO_API_KEY"
@@ -155,7 +154,7 @@ curl -sS --get "$BASE_URL/beans/articles/latest" \
 
 </CodeTabs>
 
-All Cafecito routes the same header and `cursor` query; Continue with `pagination.next_cursor` as described in [API conventions](/guides/api-conventions).
+Paginated Article and Espresso collections use the same header and `cursor` query; general search has no continuation. Continue with `pagination.next_cursor` as described in [API conventions](/guides/api-conventions).
 
 
 ## Response type

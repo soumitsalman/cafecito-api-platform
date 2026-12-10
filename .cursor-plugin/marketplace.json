@@ -10,7 +10,7 @@
     {
       "name": "cafecito-beans",
       "source": "plugins/cafecito-beans",
-      "description": "Discover publisher coverage across news, reports, research, and official statements with Beans MCP"
+      "description": "Search and discover current public information for applications with Beans MCP"
     }
   ]
 }

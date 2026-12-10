@@ -39,6 +39,8 @@ echo "Markdown: $md_hit"
 
 # Slugs must appear in llms.txt itself, not merely somewhere in dist.
 required_slugs=(
+  "/products/beans/search"
+  "/products/beans/faq"
   "/products/beans"
   "/products/espresso"
   "/start/api-keys"

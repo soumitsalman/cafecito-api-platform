@@ -6,7 +6,7 @@
 
 | Product | Status | Notes |
 |---|---|---|
-| **Beans** | Live | News and publisher-content REST API and MCP (`apis/beans/`) |
+| **Beans** | Live | Search and data discovery REST API and MCP (`apis/beans/`) |
 | **Espresso** | Live | Market Intelligence events and signals REST API and MCP (`apis/espresso/`) |
 | **Cortado** | Future | Reserved; not a live API |
 

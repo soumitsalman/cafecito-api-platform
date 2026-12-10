@@ -1,0 +1,59 @@
+info:
+  name: Search Content
+  type: http
+  seq: 1
+  tags:
+    - Search
+
+http:
+  method: GET
+  url: "{{baseUrl}}/search?q=semiconductor supply pressure&limit=5&language=en&entities=nvidia"
+  params:
+    - name: q
+      value: semiconductor supply pressure
+      type: query
+    - name: limit
+      value: "5"
+      type: query
+    - name: language
+      value: en
+      type: query
+    - name: entities
+      value: nvidia
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+examples:
+  - name: 200 Response
+    description: Best-effort discovery batch
+    request:
+      url: "{{baseUrl}}/search?q=semiconductor+supply+pressure&limit=5"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "data": [{"url": "https://example.com/report", "title": "Supply report", "summary": "Summary", "content": "Available text", "site_name": "Example"}],
+            "meta": {"as_of": "2026-12-09T00:00:00Z"},
+            "pagination": {"limit": 5, "num_results": 1, "next_cursor": null}
+          }
+
+docs: |-
+  Operation: searchContent. q and an explicit limit are required; limit is 1 to 100.
+  Returns canonical URLs and normalized content_type/image/source metadata without invented UUIDs.
+  Matching, language, location, entities, and keyword support are best effort and may be ignored.
+  Cursor input is passed through but continuation is not guaranteed; next_cursor is always null.
+  Search has no implicit publication-date window or language. Feed parameter names are not Search aliases.

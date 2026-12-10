@@ -1,130 +1,36 @@
 ---
-description: Migrate your news API stack to Beans API. Map TheNewsAPI, World News API, GNews, finlight, NewsAPI.ai, and NewsData.io workflows to Beans Articles, Sources, Stories, and feeds.
+sidebar_label: Migration
+title: Migrate to the Beans Search API
+description: Adapt research assistants, monitoring features, application workflows, and scheduled services to current Beans Search API parameters, result fields, and REST or MCP access.
 ---
 
-# Migrate to Beans
+Use the Beans Search API to discover public source material for research assistants, monitoring features, application workflows, and scheduled services. General search sits alongside Article feeds, Sources, Stories, and discovery capabilities; REST and MCP are access methods. Use the [current reference](/api/beans) when adapting an older integration; search and Article records are distinct interfaces.
 
-Beans API out performs other news APIs on 2 distinctive features:
+## Update general search calls
 
-- **Content Diversity**: In addition to news, Beans provides public-information discovery across blogs, corporate announcements, earnings reports, litigation, official statements, research, technical documents, and coverage context. It is designed for workflows that need source material, metadata, and tracking of related coverage across sources/outlets and social platforms.
-- **Real Trend Data**: Beans tracks trending contents and top news from their live social media engagement and NOT just claims from publishers.
+Use `GET /beans/search` with required `q` and an explicit `limit` from 1 to 100. Older `query` examples are stale. The current endpoint requires an explicit limit rather than applying a default.
 
-## Choose the right target
+Supported controls include `from`, `to`, `include_domains`, `exclude_domains`, singular `language`, `regions`, and `entities`. Their semantics differ from Article filters. General search has no supported `content_type`, `include_keywords`, `score_threshold`, or cursor continuation. The formerly documented `/{content_type}/search` route is not available.
 
-| If your current workflow needs | Use Beans | Notes |
-| --- | --- | --- |
-| Topic, identity, Source, or URL search | `GET /beans/articles/search` | Use `q` for natural-language search, `ids` or `urls` for exact lookup, and Article filters for narrowing. |
-| A newest-first publication feed | `GET /beans/articles/latest` | Does not accept `ids`, `urls`, `from`, or `to`. |
-| A newest-first **news** feed | `GET /beans/news/latest` | News-scoped shortcut equivalent to latest with `content_type=news`. Does not accept `content_type`, `ids`, `urls`, `from`, or `to`. |
-| A fixed recent headline feed | `GET /beans/news/top-headlines` | Fixed 24-hour news window. Does not accept `content_type`, `ids`, `urls`, `from`, or `to`. |
-| Attention-ranked Articles | `GET /beans/articles/trending` | Does not accept `ids`, `urls`, `from`, or `to`. Trend metrics may be absent. |
-| Attention-ranked **news** | `GET /beans/news/trending` | News-scoped shortcut equivalent to trending with `content_type=news`. Does not accept `content_type`, `ids`, `urls`, `from`, or `to`. |
-| Detail for one selected Article | `GET /beans/articles/{id}` | Use after a collection result provides the Article UUID. Request `full_content=true` only when the body is needed; availability is not guaranteed. |
-| Related publisher reading | `GET /beans/articles/{id}/similar` | Results are related reading and are not a guarantee of durable Story membership. |
-| External observations about an Article URL | `GET /beans/articles/{id}/mentions` | Mentions are observations on external platforms, not publisher Articles. |
-| Publisher metadata | `GET /beans/sources` or `GET /beans/sources/{id}` | Resolve Source UUIDs for citations or Article Source filters. |
-| Normalized filter values | `GET /beans/categories`, `/entities`, `/regions`, or `/sentiments` | Discover values before sending Article filters. |
+## Adapt search response handling
 
-## Provider migration matrix
+Search uses URL-identified records with `title`, `summary`, and available `content`. Optional fields include `published_at`, `author`, `image`, `tags`, `language`, `kind`, `site_name`, and `favicon`. Unknown dates are omitted. Do not assume `content_type`, a nested `source`, or UUIDs are returned by search.
 
-| Coming from | Typical task | Beans replacement |
-| --- | --- | --- |
-| TheNewsAPI | Article cards, source catalog, related articles | Article search, Sources, Similar Articles |
-| World News API | Search, top news, entity and source filters | Article search, top-headlines, discovery, Source filters |
-| GNews | Search, latest, ranked headlines | Article search, latest, top-headlines |
-| finlight | Financial news and company-related monitoring | Article search with `earnings_report` or `financial_report`, entities, Sources |
-| NewsAPI.ai / Event Registry | News/blog selection, concepts, categories, duplicates, analysis | Article search, filterable content types, labels, Stories, related coverage. Synthesized analysis belongs in Espresso. |
-| NewsData.io | Search, continuation, AI tags, sentiment, full content | Article search, cursor pagination, normalized labels, `full_content=true` when available |
+The collection envelope remains `{data, pagination, meta}`. `pagination.num_results` counts the returned batch, and `pagination.next_cursor` is always null for search. Remove search pagination loops; Article feeds retain cursor continuation.
 
-Similar to other platforms `full_content` is requested, not guaranteed.
+## Use Article and news routes
 
-## Public content types
+| Need | REST route | MCP tool |
+|---|---|---|
+| Latest Articles, optionally filtered by content type | `/beans/articles/latest` | `getLatestArticles` |
+| Trending Articles, optionally filtered by content type | `/beans/articles/trending` | `getTrendingArticles` |
+| Latest news; news type forced automatically | `/beans/news/latest` | `getLatestNews` |
+| Trending news; news type forced automatically | `/beans/news/trending` | `getTrendingNews` |
 
-Request `content_type` accepts:
+Replace old `/{content_type}/latest` and `/{content_type}/trending` examples with Article routes plus a supported `content_type` query filter. Replace old `getLatestContent` and `getTrendingContent` tool calls with the tools above.
 
-`blog`, `contract`, `earnings_report`, `enforcement_action`, `financial_report`, `lawsuit`, `news`, `official_statement`, `podcast`, `press_release`, `research_paper`, `site`, `technical_documentation`, and `whitepaper`
+Precision depends on each route’s supported controls. Semantic matching is imperfect and can miss relevant material or return irrelevant results. Feed `q` is fuzzy semantic matching. `score_threshold` is optional but recommended for better precision. `from` sets the inclusive publication-date start; no supported `to` filter is provided on latest/trending. Use the [reference](/api/beans) for each route's controls; ignored fields must not be treated as filters.
 
-## Translate the data model
+Coverage, freshness, and field availability vary by source and record. Retrieval does not grant redistribution, archival, or training rights; follow the [Third-Party Content Policy](https://cafecito.tech/docs/third-party-content-policy/).
 
-| Familiar concept | Beans concept | How an agent should use it |
-| --- | --- | --- |
-| News or blog item | **Article** | Search a collection, preserve `data[].id`, then retrieve detail when citation or full content is needed. |
-| Publisher record | **Source** | Resolve metadata with Source search and reuse the UUID in Article filters. |
-| Topic or label | Article filter | Use `categories`, `entities`, `regions`, `sentiments`, `tags`, `authors`, or Source filters according to the route. |
-| Related coverage group | Story | Use a stable Story UUID with `GET /beans/stories/{id}` and `GET /beans/stories/{id}/articles`. |
-| Social or forum discussion | **Mention** | Use the Article mentions route for external observations tied to a known Article. |
-
-## Route migration
-
-| Common existing pattern | Beans route sequence |
-| --- | --- |
-| Search an archive, then open one result | `GET /beans/articles/search` -> `GET /beans/articles/{id}` |
-| Build a newest-first feed | `GET /beans/articles/latest` -> follow `pagination.next_cursor` |
-| Build a newest-first news feed | `GET /beans/news/latest` -> follow `pagination.next_cursor` |
-| Build a headline or attention feed | `GET /beans/news/top-headlines` or `GET /beans/articles/trending` |
-| Build an attention-ranked news feed | `GET /beans/news/trending` -> follow `pagination.next_cursor` |
-| Find related coverage after selecting an Article | `GET /beans/articles/{id}` -> `GET /beans/articles/{id}/similar` |
-| Check external discussion for a selected Article | `GET /beans/articles/{id}` -> `GET /beans/articles/{id}/mentions` |
-| Find a publisher, then filter its Articles | `GET /beans/sources?q=...` -> `GET /beans/articles/search?sources={source_id}` |
-| Serve a related-coverage group | `GET /beans/stories` -> `GET /beans/stories/{story_id}` -> `GET /beans/stories/{story_id}/articles` |
-
-Collection items are intended to help an agent select relevant Article IDs; detail and follow-up routes are targeted calls.
-
-## Adapt queries and filters
-
-| Existing query intent | Beans parameter or route | Matching rule |
-| --- | --- | --- |
-| Natural-language topic search | `q` on search or feed routes | Semantic search. |
-| Search strictness | `score_threshold` with `q` | Requires `q`; higher values are stricter. |
-| Exact Article lookup | `ids` or `urls` on search | Exact UUID or URL matching. |
-| Public content type | `content_type` | One of the 14 filterable types. `post` is response-only. |
-| Publisher or domain narrowing | `sources`, `domains`, `exclude_sources`, or `exclude_domains` | Use Source UUIDs or domain values as documented by the route. |
-| Article labels | `authors`, `categories`, `exclude_categories`, `entities`, `regions`, `sentiments`, or `tags` | Include values within one field use OR; different fields combine with AND. |
-| Language | `languages` | CSV ISO 639 language codes; any listed value matches. A stored language matches if it equals a listed code or starts with that code. |
-| Publication bounds | `from` and `to` | Inclusive `YYYY-MM-DD` bounds on search, similar, Stories, Story Articles, and mention `observed_at`. Not accepted on latest, trending, top-headlines, or the news feed shortcuts. |
-| Larger Article projection | `full_content=true` | Requests body content when Beans has it. Handle missing `content` and cite `url`. |
-
-## Adapt pagination and responses
-
-Beans collections use one stable JSON envelope:
-
-```json
-{
-  "data": [],
-  "pagination": {
-    "limit": 20,
-    "num_results": 0,
-    "next_cursor": null
-  },
-  "meta": {
-    "as_of": "2026-08-19T00:00:00Z"
-  }
-}
-```
-
-- `pagination.num_results` counts records in the current page, not total matches.
-- Send a non-null `pagination.next_cursor` unchanged as the next request `cursor`.
-- An empty collection is a successful HTTP 200 response with `data: []`.
-- Detail routes return `{ "data": { ... } }`; a missing Article, Source, or Story returns HTTP 404.
-- Do not construct an `offset` or `page` parameter. Beans V1 uses cursor pagination.
-- Error responses use `{ "error": { "code", "message" } }` with HTTP 400, 404, or 500 as applicable.
-- Extra query parameters that a previous provider ignored now return HTTP 400 on Beans.
-
-## Migration checklist
-
-1. Classify each old request as Article search, recency, headline attention, trend ranking, Source lookup, related reading, or external mention lookup.
-2. Change collection parsing to read `data`, `pagination`, and `meta`.
-3. Store Article, Source, and Story UUIDs as opaque identifiers.
-4. Replace offset or page construction with pass-through use of `pagination.next_cursor`.
-5. Use only the 14 filterable request types; treat `post` as a response value.
-6. Treat `from` and `to` as route-specific date bounds in `YYYY-MM-DD` form. Do not send them on feed routes.
-7. Fetch Article detail, similar Articles, or mentions only after a collection call selects an Article; fetch Story detail and member Articles only after a Story collection selects a Story UUID.
-8. Keep Espresso Events, Signals, and evidence workflows on the Espresso product.
-9. Stop sending undocumented query keys.
-
-## Next steps
-
-- [Beans overview](/products/beans)
-- [Beans API reference](/api/beans)
-- [Espresso migration guide](/products/espresso/migration)
-- [MCP & AI agents](/guides/mcp-ai-agents)
+Health, Article detail, similar Articles, mentions, Sources, Stories, and discovery routes remain available. Authentication and free-tier limits are unchanged. Continue with the [search guide](/products/beans/search) or [workflows](/products/beans/scenarios).
