@@ -242,7 +242,7 @@ Article collections can accept the following where the route table permits:
 | Parameter | Type | Contract |
 |---|---|---|
 | q | String, maximum 512 characters | Unstructured search text. The route documents whether matching is full-text, fuzzy, prefix, contains, semantic, or hybrid; Boolean syntax and exact phrase behavior are not promised. |
-| score_threshold | Number from 0.0 to 1.0 | Optional minimum semantic similarity score. Accepted only when q is present. Omitted means the route applies its normal server-defined relevance behavior. |
+| score_threshold | Number from 0.0 to 0.999 | Optional minimum semantic similarity score. Accepted only when q is present. Omitted means the route applies its normal server-defined relevance behavior. |
 | ids | CSV UUIDs, maximum 128 | Exact Article identities. |
 | urls | CSV URLs, maximum 128 | Exact Article URLs. |
 | content_type | news or blog | Omitted means both types. |
@@ -661,7 +661,7 @@ Accepted parameters:
 | Parameter | Contract |
 |---|---|
 | q | Optional natural-language relevance query. |
-| score_threshold | Optional number from 0.0 to 1.0. Requires q and removes results below the requested semantic similarity score. |
+| score_threshold | Optional number from 0.0 to 0.999. Requires q and removes results below the requested semantic similarity score. |
 | ids, urls | Optional exact Article filters. |
 | content_type | news or blog; omitted means both. |
 | sources, exclude_sources, domains, exclude_domains | Source include/exclude filters. |
@@ -1153,7 +1153,7 @@ settled prerequisites owned by another workstream and are not counted here.
 | Time | Only from is supported. | Add inclusive to and keep both values as YYYY-MM-DD. |
 | Authors | Author is returned but cannot be filtered. | Add authors to Article and Story-member queries. |
 | Source exclusions | Only a Source include filter exists. | Add exclude_sources, domains, and exclude_domains. |
-| Search controls | The current threshold has an unclear public name. | Publish score_threshold with explicit 0.0-1.0 minimum-similarity semantics and require q. |
+| Search controls | The current threshold has an unclear public name. | Publish score_threshold with explicit 0.0-0.999 minimum-similarity semantics and require q. |
 | Full content | full_content can remove restricted or missing-content Articles. | Preserve the matched set and return content as string or null. |
 | Payload consistency | Search and feeds return different flat field sets. | Use one Article vocabulary and add nested trend only where relevant. |
 | Source projection | Source metadata is flattened or omitted depending on route. | Return the normalized nested Source summary. |

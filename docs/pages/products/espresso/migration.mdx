@@ -72,7 +72,7 @@ These mappings describe typical user jobs, not identical schemas or coverage.
 | Existing query intent | Espresso parameter | Matching rule |
 | --- | --- | --- |
 | Natural-language topic or question | `q` on Event or Signal search | Semantic search. |
-| Semantic search strictness | `score_threshold` with `q` | Minimum similarity threshold from `0.0` (broad) to `1.0` (strict); default `0.5`. |
+| Semantic search strictness | `score_threshold` with `q` | Minimum similarity threshold from `0.0` (broad) to `0.999` (strict); default `0.5`. |
 | Topic, theme, or label | `tags` | Fuzzy text matching. |
 | Event type | `event_types` | Exact normalized snake_case value. |
 | Category | `categories` | Exact normalized snake_case value; separate from `event_types`. |

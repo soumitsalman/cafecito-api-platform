@@ -613,9 +613,9 @@ paths:
         type: string
       - default: 0.5
         description: Minimum semantic similarity threshold for q. 0.0 is broad and
-          1.0 is strict. Default 0.5.
+          0.999 is strict. Default 0.5.
         in: query
-        maximum: 1
+        maximum: 0.999
         minimum: 0
         name: score_threshold
         type: number
@@ -1070,9 +1070,9 @@ paths:
         type: string
       - default: 0.5
         description: Minimum semantic similarity threshold for q. 0.0 is broad and
-          1.0 is strict. Default 0.5.
+          0.999 is strict. Default 0.5.
         in: query
-        maximum: 1
+        maximum: 0.999
         minimum: 0
         name: score_threshold
         type: number

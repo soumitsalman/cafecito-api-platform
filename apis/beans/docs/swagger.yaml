@@ -906,7 +906,7 @@ paths:
       - description: Optional semantic relevance threshold; recommended with q for
           better precision.
         in: query
-        maximum: 1
+        maximum: 0.999
         minimum: 0
         name: score_threshold
         type: number
@@ -1090,7 +1090,7 @@ paths:
       - description: Optional semantic relevance threshold; recommended with q for
           better precision.
         in: query
-        maximum: 1
+        maximum: 0.999
         minimum: 0
         name: score_threshold
         type: number
@@ -1364,7 +1364,7 @@ paths:
       - description: Optional semantic relevance threshold; recommended with q for
           better precision.
         in: query
-        maximum: 1
+        maximum: 0.999
         minimum: 0
         name: score_threshold
         type: number
@@ -1767,7 +1767,7 @@ paths:
         type: string
       - description: Optional Story relevance threshold; requires q.
         in: query
-        maximum: 1
+        maximum: 0.999
         minimum: 0
         name: score_threshold
         type: number

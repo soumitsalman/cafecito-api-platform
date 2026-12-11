@@ -58,7 +58,7 @@
         "schema": {
           "type": "number",
           "minimum": 0,
-          "maximum": 1
+          "maximum": 0.999
         },
         "description": "Optional semantic relevance threshold; recommended with q for better precision on Article feeds."
       },
@@ -1612,7 +1612,7 @@
             "name": "score_threshold",
             "in": "query",
             "schema": {
-              "maximum": 1,
+              "maximum": 0.999,
               "minimum": 0,
               "type": "number"
             }
@@ -1943,7 +1943,7 @@
             "name": "score_threshold",
             "in": "query",
             "schema": {
-              "maximum": 1,
+              "maximum": 0.999,
               "minimum": 0,
               "type": "number"
             }
@@ -2270,7 +2270,7 @@
             "name": "score_threshold",
             "in": "query",
             "schema": {
-              "maximum": 1,
+              "maximum": 0.999,
               "minimum": 0,
               "type": "number"
             }
@@ -3248,7 +3248,7 @@
             "name": "score_threshold",
             "in": "query",
             "schema": {
-              "maximum": 1,
+              "maximum": 0.999,
               "minimum": 0,
               "type": "number"
             }
@@ -3612,7 +3612,7 @@
             "name": "score_threshold",
             "in": "query",
             "schema": {
-              "maximum": 1,
+              "maximum": 0.999,
               "minimum": 0,
               "type": "number"
             }
@@ -3978,7 +3978,7 @@
             "name": "score_threshold",
             "in": "query",
             "schema": {
-              "maximum": 1,
+              "maximum": 0.999,
               "minimum": 0,
               "type": "number"
             }

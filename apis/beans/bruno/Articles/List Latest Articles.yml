@@ -7,7 +7,7 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/articles/latest?languages=en&limit=5&from=2026-12-01&tags=startups&tags=nvidia&q=semiconductor+supply+pressure"
+  url: "{{baseUrl}}/articles/latest?languages=en&limit=5&from=2026-12-01&q=semiconductor+supply+pressure"
   params:
     - name: languages
       value: en
@@ -21,9 +21,11 @@ http:
     - name: tags
       value: startups
       type: query
+      disabled: true
     - name: tags
       value: nvidia
       type: query
+      disabled: true
     - name: q
       value: semiconductor+supply+pressure
       type: query
@@ -44,7 +46,7 @@ http:
       type: query
       disabled: true
     - name: cursor
-      value: eyJ2IjoxLCJpZCI6IjNiNmZlYjIwLTYzNWUtNWQ4NC1hYTU0LWNjMDg2MWYwMWJhOSIsImMiOiIyMDI2LTEyLTA0VDA3OjUwOjI3WiJ9
+      value: eyJ2IjoxLCJpZCI6IjRmMDQ4ZGUwLTVkNTctNThlMC05ZDgwLTkwOTJiMzM3NGE1ZCIsImMiOiIyMDI2LTEyLTA4VDEyOjEyOjQzWiJ9
       type: query
       disabled: true
     - name: entities

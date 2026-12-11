@@ -365,7 +365,7 @@ func buildBeansQuery(table_expr string, filters *BeanFilters, page *PageRequest,
 				FROM %s -- table_expr: latest_beans_view or trending_beans_view
 				%s -- scalar_where_expr: WHERE created >= @created_from AND entities && @entities
 				ORDER BY distance ASC
-				LIMIT @vector_limit
+				FETCH FIRST (@vector_limit) ROWS WITH TIES
 			)
 			SELECT %s -- columns_expr
 			FROM %s -- table_expr
@@ -793,7 +793,7 @@ func buildVectorQueryForClusters(filters *ClusterFilters, page *PageRequest) (st
 		FROM trending_beans_view
 		WHERE %s
 		ORDER BY distance ASC
-		LIMIT @vector_limit`,
+		FETCH FIRST (@vector_limit) ROWS WITH TIES`,
 		strings.Join(beans_where, " AND "),
 	)
 

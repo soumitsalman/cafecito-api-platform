@@ -162,18 +162,23 @@ func buildScalarQuery(filters *Filters, page *PageRequest) (string, pgx.NamedArg
 func buildVectorSearchQuery(filters *Filters, page *PageRequest) (string, pgx.NamedArgs) {
 	expr_fmt := `
 	WITH nearest_results AS MATERIALIZED (
-		SELECT 
-			id, kind, created, tags, digest, 
-			embedding <=> @embedding AS distance
+		SELECT id, embedding <=> @embedding AS distance
 		FROM sips
 		%s -- WHERE cursor AND filters
 		ORDER BY distance ASC
+		-- Keep boundary ties until UUID ordering is applied below.
+		FETCH FIRST (@limit) ROWS WITH TIES
+	),
+	page_ids AS MATERIALIZED (
+		SELECT id, distance FROM nearest_results
+		%s -- WHERE distance <= @distance
+		ORDER BY distance ASC, id ASC
 		LIMIT @limit
 	)
-	SELECT * FROM nearest_results 
-	%s -- WHERE distance <= @distance
-	ORDER BY distance ASC, id ASC
-	LIMIT @limit`
+	SELECT s.id, s.kind, s.created, s.tags, s.digest, p.distance
+	FROM page_ids p
+	JOIN sips s ON s.id = p.id
+	ORDER BY p.distance ASC, p.id ASC`
 	where, params := buildWhere(filters, "")
 	if page.Cursor != nil {
 		where = append(where, "(embedding <=> @embedding, id) > (@cursor_distance, @cursor_id)")

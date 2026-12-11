@@ -33,7 +33,7 @@ type articleFilters struct {
 
 type vectorFilters struct {
 	Q              string  `form:"q" binding:"max=2048"`
-	ScoreThreshold float64 `form:"score_threshold" binding:"min=0,max=1"`
+	ScoreThreshold float64 `form:"score_threshold" binding:"min=0,max=0.999"`
 }
 
 // linkedArticlesParams is the target request for GET /articles/{id}/similar
@@ -382,7 +382,7 @@ type CountGroupResponse struct {
 // @Produce json
 // @Param q query string false "Optional fuzzy semantic query; matches meaning, not exact keywords. For specific filtering, combine tags, entities, and regions. score_threshold is optional and recommended for better precision." maxlength(2048)
 // @Param from query string false "Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to parameter: latest and trending are continuously updating feeds." format(date)
-// @Param score_threshold query number false "Optional semantic relevance threshold; recommended with q for better precision." minimum(0) maximum(1)
+// @Param score_threshold query number false "Optional semantic relevance threshold; recommended with q for better precision." minimum(0) maximum(0.999)
 // @Param content_type query string false "Filterable Article type." Enums(blog,budget_document,contract,court_opinion,earnings_report,enacted_law,enforcement_action,financial_report,government_report,hearing,job,lawsuit,legislative_bill,legislative_proposal,legislative_record,news,official_statement,podcast,press_release,procurement_notice,regulation,research_paper,rulemaking_notice,sec_filing,site,technical_documentation,whitepaper)
 // @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
 // @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
@@ -427,7 +427,7 @@ func (r *Configuration) getLatestArticles(c *gin.Context) {
 // @Produce json
 // @Param q query string false "Optional fuzzy semantic query; matches meaning, not exact keywords. For specific filtering, combine tags, entities, and regions. score_threshold is optional and recommended for better precision." maxlength(2048)
 // @Param from query string false "Inclusive UTC publication-date lower bound, YYYY-MM-DD. No to parameter: latest and trending are continuously updating feeds." format(date)
-// @Param score_threshold query number false "Optional semantic relevance threshold; recommended with q for better precision." minimum(0) maximum(1)
+// @Param score_threshold query number false "Optional semantic relevance threshold; recommended with q for better precision." minimum(0) maximum(0.999)
 // @Param content_type query string false "Filterable Article type." Enums(blog,budget_document,contract,court_opinion,earnings_report,enacted_law,enforcement_action,financial_report,government_report,hearing,job,lawsuit,legislative_bill,legislative_proposal,legislative_record,news,official_statement,podcast,press_release,procurement_notice,regulation,research_paper,rulemaking_notice,sec_filing,site,technical_documentation,whitepaper)
 // @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
 // @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
@@ -476,7 +476,7 @@ func (r *Configuration) getTrendingArticles(c *gin.Context) {
 // @Security BackendAPIKey
 // @Produce json
 // @Param q query string false "Optional relevance query. score_threshold is optional and recommended for better precision." maxlength(2048)
-// @Param score_threshold query number false "Optional semantic relevance threshold; recommended with q for better precision." minimum(0) maximum(1)
+// @Param score_threshold query number false "Optional semantic relevance threshold; recommended with q for better precision." minimum(0) maximum(0.999)
 // @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
 // @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)
 // @Param domains query []string false "Source domains to include (CSV)." collectionFormat(csv)

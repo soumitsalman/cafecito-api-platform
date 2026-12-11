@@ -203,11 +203,11 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "maximum": 1,
+                        "maximum": 0.999,
                         "minimum": 0,
                         "type": "number",
                         "default": 0.5,
-                        "description": "Minimum semantic similarity threshold for q. 0.0 is broad and 1.0 is strict. Default 0.5.",
+                        "description": "Minimum semantic similarity threshold for q. 0.0 is broad and 0.999 is strict. Default 0.5.",
                         "name": "score_threshold",
                         "in": "query"
                     },
@@ -824,11 +824,11 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "maximum": 1,
+                        "maximum": 0.999,
                         "minimum": 0,
                         "type": "number",
                         "default": 0.5,
-                        "description": "Minimum semantic similarity threshold for q. 0.0 is broad and 1.0 is strict. Default 0.5.",
+                        "description": "Minimum semantic similarity threshold for q. 0.0 is broad and 0.999 is strict. Default 0.5.",
                         "name": "score_threshold",
                         "in": "query"
                     },

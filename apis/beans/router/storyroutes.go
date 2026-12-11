@@ -155,7 +155,7 @@ func writeStoryArticles(c *gin.Context, items []ArticleDocument, limit int, next
 // @Security BackendAPIKey
 // @Produce json
 // @Param q query string false "Optional Story relevance query." maxlength(512)
-// @Param score_threshold query number false "Optional Story relevance threshold; requires q." minimum(0) maximum(1)
+// @Param score_threshold query number false "Optional Story relevance threshold; requires q." minimum(0) maximum(0.999)
 // @Param content_type query string false "Filterable Article type. post is response-only and returns 400." Enums(blog,budget_document,contract,court_opinion,earnings_report,enacted_law,enforcement_action,financial_report,government_report,hearing,job,lawsuit,legislative_bill,legislative_proposal,legislative_record,news,official_statement,podcast,press_release,procurement_notice,regulation,research_paper,rulemaking_notice,sec_filing,site,technical_documentation,whitepaper)
 // @Param sources query []string false "Source UUIDs to include (CSV)." collectionFormat(csv)
 // @Param exclude_sources query []string false "Source UUIDs to exclude (CSV)." collectionFormat(csv)

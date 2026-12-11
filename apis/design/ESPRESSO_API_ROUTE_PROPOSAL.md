@@ -93,7 +93,7 @@ Research Doc: [QUERY_PARAM_NAMES.md](QUERY_PARAM_NAMES.md)
 | Parameter | Type | Contract |
 |---|---|---|
 | q | String, max 1024 | Semantic search query. |
-| score_threshold | Number from 0.0 to 1.0; default 0.5 | Minimum semantic similarity threshold for q. 0.0 is broad and 1.0 is strict; applied when q is supplied. |
+| score_threshold | Number from 0.0 to 0.999; default 0.5 | Minimum semantic similarity threshold for q. 0.0 is broad and 0.999 is strict; applied when q is supplied. |
 | from / to | Date or RFC 3339 date-time | Inclusive record-creation bounds. |
 | sort | recent, relevance | recent is the default. relevance requires q. |
 
@@ -114,7 +114,7 @@ not Espresso request parameters.
 |---|---|---|
 | Pagination | GDELT: cursor; PredictHQ: offset; Perigon: page and size | Maintain cursor only. It is safe for a changing feed and matches GDELT. |
 | Search | GDELT: search; PredictHQ and Perigon: q | Maintain q only. |
-| Semantic threshold | Perigon: scoreThreshold; GDELT and PredictHQ do not expose an equivalent threshold parameter | Maintain score_threshold with snake_case naming and a 0.0-1.0 minimum-similarity range. |
+| Semantic threshold | Perigon: scoreThreshold; GDELT and PredictHQ do not expose an equivalent threshold parameter | Maintain score_threshold with snake_case naming and a 0.0-0.999 minimum-similarity range. |
 | Creation-time range | GDELT: date_start/date_end; Perigon: from/to | Maintain from/to only. |
 | Page result count | PredictHQ: count and Perigon: numResults are totals; GDELT omits a page count | Return `pagination.num_results` for the current page; do not calculate a separate total by default. |
 

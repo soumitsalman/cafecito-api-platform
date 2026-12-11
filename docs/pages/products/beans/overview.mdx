@@ -24,7 +24,7 @@ See the [search integration guide](/products/beans/search) for requests and resp
 
 Use `GET /beans/articles/latest` or `/beans/articles/trending` for Article feeds. Filter supported content types such as `news`, `blog`, `press_release`, `lawsuit`, or `research_paper`, plus supported sources, tags, entities, regions, languages, and other metadata. A selector does not guarantee complete coverage of a content type or jurisdiction.
 
-Precision depends on the controls supported by the route. Feed `q` is fuzzy semantic matching: results can match meaning without containing the exact words, and semantic matching can miss relevant material or return irrelevant results. `score_threshold` is optional and recommended for better precision; stricter matching can omit useful results. Combine `tags`, `entities`, and `regions` for more specific filtering. Inferred labels may be imperfect.
+Precision depends on the controls supported by the route. Feed `q` is fuzzy semantic matching: results can match meaning without containing the exact words, and semantic matching can miss relevant material or return irrelevant results. `score_threshold` is optional, accepts values from `0` to `0.999` inclusive, and is recommended for better precision; stricter matching can omit useful results. Combine `tags`, `entities`, and `regions` for more specific filtering. Inferred labels may be imperfect.
 
 `/beans/news/latest` and `/beans/news/trending` are specialized Article feeds that automatically force `content_type=news`. `/beans/news/top-headlines` uses a fixed recent 48-hour window. Latest orders by publication time; trending and headlines rank attention, which is different from relevance.
 

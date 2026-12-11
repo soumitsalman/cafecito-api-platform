@@ -259,7 +259,7 @@ func (r *Configuration) health(c *gin.Context) {
 // @Tags Events
 // @Produce json
 // @Param q query string false "Optional natural-language semantic query. Max 1024 characters." maxlength(1024)
-// @Param score_threshold query number false "Minimum semantic similarity threshold for q. 0.0 is broad and 1.0 is strict. Default 0.5." default(0.5) minimum(0) maximum(1)
+// @Param score_threshold query number false "Minimum semantic similarity threshold for q. 0.0 is broad and 0.999 is strict. Default 0.5." default(0.5) minimum(0) maximum(0.999)
 // @Param from query string false "Inclusive created_at lower bound (YYYY-MM-DD)." format(date)
 // @Param to query string false "Inclusive created_at upper bound (YYYY-MM-DD)." format(date)
 // @Param ids query []string false "Restrict to Event UUIDs (CSV)." collectionFormat(csv)
@@ -475,7 +475,7 @@ func (r *Configuration) getEventSignals(c *gin.Context) {
 // @Tags Signals
 // @Produce json
 // @Param q query string false "Optional natural-language semantic query. Max 1024 characters." maxlength(1024)
-// @Param score_threshold query number false "Minimum semantic similarity threshold for q. 0.0 is broad and 1.0 is strict. Default 0.5." default(0.5) minimum(0) maximum(1)
+// @Param score_threshold query number false "Minimum semantic similarity threshold for q. 0.0 is broad and 0.999 is strict. Default 0.5." default(0.5) minimum(0) maximum(0.999)
 // @Param from query string false "Inclusive Signal created_at lower bound (YYYY-MM-DD)." format(date)
 // @Param to query string false "Inclusive Signal created_at upper bound (YYYY-MM-DD)." format(date)
 // @Param ids query []string false "Restrict to Signal UUIDs (CSV)." collectionFormat(csv)
@@ -493,7 +493,7 @@ func (r *Configuration) getEventSignals(c *gin.Context) {
 // @Router /signals [get]
 func (r *Configuration) getSignals(c *gin.Context) {
 	var params SignalSearchParams
-	if err := c.ShouldBindQuery(&params); err != nil {
+	if err := params.shouldBind(c); err != nil {
 		writeError(c, err)
 		return
 	}

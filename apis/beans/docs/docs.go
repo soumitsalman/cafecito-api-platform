@@ -52,7 +52,7 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "maximum": 1,
+                        "maximum": 0.999,
                         "minimum": 0,
                         "type": "number",
                         "description": "Optional semantic relevance threshold; recommended with q for better precision.",
@@ -291,7 +291,7 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "maximum": 1,
+                        "maximum": 0.999,
                         "minimum": 0,
                         "type": "number",
                         "description": "Optional semantic relevance threshold; recommended with q for better precision.",
@@ -1077,7 +1077,7 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "maximum": 1,
+                        "maximum": 0.999,
                         "minimum": 0,
                         "type": "number",
                         "description": "Optional semantic relevance threshold; recommended with q for better precision.",
@@ -1651,7 +1651,7 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "maximum": 1,
+                        "maximum": 0.999,
                         "minimum": 0,
                         "type": "number",
                         "description": "Optional Story relevance threshold; requires q.",
