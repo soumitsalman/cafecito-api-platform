@@ -44,7 +44,7 @@ func TestResponseCacheAllPublicRoutes(t *testing.T) {
 	responseCache, err := shared.NewResponseCache()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, responseCache.Store.Flush()) })
-	engine := router.NewRouter(database, embedder, map[string]string{"X-API-KEY": "cache-test"}, testSearchEngine(nil, nil), responseCache)
+	engine := router.NewRouter(database, embedder, map[string]string{"X-API-KEY": "cache-test"}, completedSearch("https://result.invalid"), responseCache)
 	sources := cacheGET(engine, "/sources", "cache-test")
 	require.Equal(t, 200, sources.Code, sources.Body.String())
 	stories := cacheGET(engine, "/stories", "cache-test")

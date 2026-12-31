@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -52,9 +52,10 @@ type ExaResult struct {
 	Favicon       string   `json:"favicon,omitempty"`
 }
 type exaSearchResponse struct {
-	RequestID   string      `json:"requestId"`
-	Results     []ExaResult `json:"results"`
-	SearchTime  float64     `json:"searchTime"`
+	Error       *json.RawMessage `json:"error"`
+	RequestID   string           `json:"requestId"`
+	Results     []ExaResult      `json:"results"`
+	SearchTime  float64          `json:"searchTime"`
 	CostDollars struct {
 		Total  float64 `json:"total"`
 		Search struct {
@@ -69,11 +70,7 @@ func NewExaClient(api_key string) *ExaClient {
 		return nil
 	}
 	return &ExaClient{
-		client: resty.New().
-			SetTimeout(SEARCH_TIMEOUT).
-			SetRetryCount(RETRY_COUNT).
-			SetRetryWaitTime(RETRY_DELAY).
-			SetHeader("User-Agent", USER_AGENT).
+		client: newProviderClient().
 			SetBaseURL(EXA_BASE_URL).
 			SetHeader("Authorization", "Bearer "+api_key),
 	}
@@ -112,10 +109,13 @@ func (c *ExaClient) Search(ctx context.Context, params SearchParams) ([]SearchRe
 		SetResult(&body).
 		Post("/search")
 	if err != nil {
-		return nil, err
+		return nil, classifyFailure(err)
 	}
-	if resp.IsStatusFailure() {
-		return nil, fmt.Errorf("exa search: HTTP %d: %s", resp.StatusCode(), resp.String())
+	if resp.StatusCode() != 200 {
+		return nil, providerError(resp.StatusCode())
+	}
+	if body.Error != nil || body.Results == nil {
+		return nil, ErrBadGateway
 	}
 	return datautils.Transform(body.Results, (*ExaResult).ToSearchResult), nil
 }

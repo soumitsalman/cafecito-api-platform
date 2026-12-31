@@ -45,7 +45,7 @@ func newTestHTTPServer(t *testing.T) *httptest.Server {
 	db := setupTestDB()
 	embedder := setupTestEmbedder()
 	gin.SetMode(gin.TestMode)
-	engine := router.NewRouter(db, embedder, nil, testSearchEngine(nil, nil))
+	engine := router.NewRouter(db, embedder, nil, completedSearch(""))
 	srv := httptest.NewServer(engine)
 	t.Cleanup(func() {
 		srv.Close()
@@ -960,7 +960,7 @@ func TestRouterBackendAPIKey(t *testing.T) {
 	db := setupTestDB()
 	embedder := setupTestEmbedder()
 	gin.SetMode(gin.TestMode)
-	engine := router.NewRouter(db, embedder, map[string]string{"X-API-KEY": "test-token"}, testSearchEngine(nil, nil))
+	engine := router.NewRouter(db, embedder, map[string]string{"X-API-KEY": "test-token"}, completedSearch(""))
 	srv := httptest.NewServer(engine)
 	t.Cleanup(func() {
 		srv.Close()

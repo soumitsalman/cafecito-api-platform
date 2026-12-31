@@ -64,7 +64,10 @@ func run() error {
 		"INDEXING_JOURNAL_CONNECTION_STRING": os.Getenv("INDEXING_JOURNAL_CONNECTION_STRING"),
 	}
 	search_engine := search.NewSearchEngine(settings)
-	defer search_engine.Close()
+	if err := search_engine.ConfigureLimits(os.Getenv("SEARCH_MAX_IN_FLIGHT"), os.Getenv("SEARCH_BUDGET")); err != nil {
+		_ = search_engine.Close()
+		return err
+	}
 
 	api := r.NewRouter(beansack, embedder, config.ParseAPIKeys(os.Getenv("API_KEY")), search_engine, responseCache)
 
@@ -72,5 +75,10 @@ func run() error {
 	addr := "0.0.0.0:" + port
 	log.Info().Str("module", "MAIN").Str("addr", addr).Msg("Routes Initialized. Server starting")
 
-	return shared.Serve(api, addr)
+	if err := shared.Serve(api, addr); err != nil {
+		// Forced HTTP shutdown can leave handlers running. Never race them
+		// with Close. main exits on this path.
+		return err
+	}
+	return search_engine.Close()
 }

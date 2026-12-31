@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -59,11 +59,12 @@ type tavilyResult struct {
 }
 
 type tavilySearchResponse struct {
-	Query        string         `json:"query"`
-	Answer       string         `json:"answer"`
-	Images       []string       `json:"images"`
-	Results      []tavilyResult `json:"results"`
-	ResponseTime float64        `json:"response_time"`
+	Error        *json.RawMessage `json:"error"`
+	Query        string           `json:"query"`
+	Answer       string           `json:"answer"`
+	Images       []string         `json:"images"`
+	Results      []tavilyResult   `json:"results"`
+	ResponseTime float64          `json:"response_time"`
 	Usage        struct {
 		Credits int `json:"credits"`
 	} `json:"usage"`
@@ -76,11 +77,7 @@ func NewTavilyClient(api_key string) *TavilyClient {
 		return nil
 	}
 	return &TavilyClient{
-		client: resty.New().
-			SetTimeout(SEARCH_TIMEOUT).
-			SetRetryCount(RETRY_COUNT).
-			SetRetryWaitTime(RETRY_DELAY).
-			SetHeader("User-Agent", USER_AGENT).
+		client: newProviderClient().
 			SetBaseURL(TAVILY_BASE_URL).
 			SetHeader("Authorization", "Bearer "+api_key),
 	}
@@ -130,10 +127,13 @@ func (c *TavilyClient) Search(ctx context.Context, params SearchParams) ([]Searc
 		SetResult(&body).
 		Post("/search")
 	if err != nil {
-		return nil, err
+		return nil, classifyFailure(err)
 	}
-	if resp.IsStatusFailure() {
-		return nil, fmt.Errorf("tavily search: HTTP %d: %s", resp.StatusCode(), resp.String())
+	if resp.StatusCode() != 200 {
+		return nil, providerError(resp.StatusCode())
+	}
+	if body.Error != nil || body.Results == nil {
+		return nil, ErrBadGateway
 	}
 	return datautils.Transform(body.Results, (*tavilyResult).ToSearchResult), nil
 }

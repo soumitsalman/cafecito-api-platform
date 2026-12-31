@@ -109,12 +109,12 @@ func TestSearchMergesUniqueResults(t *testing.T) {
 	}
 }
 
-func TestSearchBestEffortAndCancellation(t *testing.T) {
+func TestSearchTotalFailureAndCancellation(t *testing.T) {
 	engine := testSearchEngine([]search.SearchClient{&fakeSearchClient{name: "failure", call: func(context.Context, search.SearchParams) ([]search.SearchResult, error) {
 		return nil, errors.New("failure")
 	}}}, nil)
 	results, err := engine.Search(context.Background(), search.SearchParams{Query: "topic", Limit: 20})
-	require.NoError(t, err)
+	require.ErrorIs(t, err, search.ErrBadGateway)
 	require.Empty(t, results)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -275,6 +275,16 @@ func TestSearchTypedFeedsRetainIndexedContract(t *testing.T) {
 
 func testSearchEngine(clients []search.SearchClient, writers []search.SearchJournal) *search.SearchEngine {
 	return &search.SearchEngine{Clients: clients, Journals: writers}
+}
+
+// A real, completed empty provider response differs from missing configuration.
+func completedSearch(url string) *search.SearchEngine {
+	return testSearchEngine([]search.SearchClient{&fakeSearchClient{name: "complete", call: func(context.Context, search.SearchParams) ([]search.SearchResult, error) {
+		if url == "" {
+			return nil, nil
+		}
+		return []search.SearchResult{{URL: url, Title: "fixture"}}, nil
+	}}}, nil)
 }
 
 func TestSearchInitialization(t *testing.T) {

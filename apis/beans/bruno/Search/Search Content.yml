@@ -32,7 +32,7 @@ settings:
 
 examples:
   - name: 200 Response
-    description: Best-effort discovery batch
+    description: Completed search
     request:
       url: "{{baseUrl}}/search?q=semiconductor+supply+pressure&limit=5"
       method: GET
@@ -46,14 +46,30 @@ examples:
         type: json
         data: |-
           {
-            "data": [{"url": "https://example.com/report", "title": "Supply report", "summary": "Summary", "content": "Available text", "site_name": "Example"}],
+            "data": [{"url": "https://example.com/report", "title": "Supply report", "summary": "Summary", "site_name": "Example"}],
             "meta": {"as_of": "2026-12-09T00:00:00Z"},
             "pagination": {"limit": 5, "num_results": 1, "next_cursor": null}
           }
+  - name: Busy
+    description: Wait before retrying
+    request:
+      url: "{{baseUrl}}/search?q=semiconductor+supply+pressure&limit=5"
+      method: GET
+    response:
+      status: 503
+      statusText: Service Unavailable
+      headers:
+        - name: Retry-After
+          value: "1"
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {"error":{"code":"search_busy","message":"Search is busy. Retry later."}}
 
 docs: |-
-  Operation: searchContent. q and an explicit limit are required; limit is 1 to 100.
-  Returns canonical URLs and normalized content_type/image/source metadata without invented UUIDs.
-  Matching, language, location, entities, and keyword support are best effort and may be ignored.
-  Cursor input is passed through but continuation is not guaranteed; next_cursor is always null.
-  Search has no implicit publication-date window or language. Feed parameter names are not Search aliases.
+  searchContent requires q and an explicit limit of 1 to 100. next_cursor is always null.
+  Set full_content=true to request available source text. Otherwise content is omitted.
+  A completed search may return an empty array. Preserve meta.partial=true on incomplete, nonempty batches.
+  Treat 502, 503 and 504 as failures. Reduce concurrency and honor Retry-After when present.
