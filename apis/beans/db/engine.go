@@ -661,7 +661,7 @@ func (b *PGSack) QuerySources(ctx context.Context, filters SourceFilters, page P
 		"limit": page.Limit + 1,
 	}
 	if filters.Q != "" {
-		where = append(where, "STARTS_WITH(LOWER(site_name), @q) OR STARTS_WITH(LOWER(base_url), @q)")
+		where = append(where, "(STARTS_WITH(LOWER(site_name), @q) OR STARTS_WITH(LOWER(base_url), @q))")
 		params["q"] = filters.Q
 	}
 	if len(filters.IDs) > 0 {
@@ -672,7 +672,12 @@ func (b *PGSack) QuerySources(ctx context.Context, filters SourceFilters, page P
 		where = append(where, "domain_name = ANY(@domains)")
 		params["domains"] = filters.Domains
 	}
-	if page.Cursor != nil && page.Cursor.TextKey != "" {
+	if page.Cursor != nil && page.Cursor.ID != uuid.Nil {
+		where = append(where, "(base_url, id) > (@cursor_value, @cursor_id)")
+		params["cursor_value"] = page.Cursor.TextKey
+		params["cursor_id"] = page.Cursor.ID
+	} else if page.Cursor != nil && page.Cursor.TextKey != "" {
+		// Legacy cursors identify only a URL, so resume after the entire group.
 		where = append(where, "base_url > @cursor_value")
 		params["cursor_value"] = page.Cursor.TextKey
 	}
@@ -688,7 +693,7 @@ func (b *PGSack) QuerySources(ctx context.Context, filters SourceFilters, page P
 		SELECT %s
 		FROM publishers
 		%s
-		ORDER BY base_url ASC
+		ORDER BY base_url ASC, id ASC
 		LIMIT @limit`,
 		columns,
 		where_expr,
@@ -698,7 +703,7 @@ func (b *PGSack) QuerySources(ctx context.Context, filters SourceFilters, page P
 		return Page[Source]{}, DBError
 	}
 	return finalizePage(rows, page.Limit, func(source Source) *Cursor {
-		return &Cursor{Version: _CURSOR_VERSION, TextKey: source.BaseURL}
+		return &Cursor{Version: _CURSOR_VERSION, TextKey: source.BaseURL, ID: source.ID}
 	}), nil
 }
 

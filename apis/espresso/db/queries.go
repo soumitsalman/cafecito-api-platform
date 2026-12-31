@@ -410,16 +410,18 @@ func (p *Cupboard) QuerySources(ctx context.Context, q string, domains []string,
 	expr_fmt := `
 	SELECT id, base_url, domain_name, site_name
 	FROM sources
-	WHERE base_url > @cursor_value
+	WHERE %s -- cursor
 		AND (
 			STARTS_WITH(LOWER(domain_name), @q) OR
 			STARTS_WITH(LOWER(site_name), @q) OR
 			STARTS_WITH(LOWER(base_url), @q)
 		)
 		%s -- domains
-	ORDER BY base_url ASC 
+	ORDER BY base_url ASC, id ASC
 	LIMIT @limit
 	`
+	// Keep the original lower bound for the first page and URL-only cursors.
+	cursor_expr := "base_url > @cursor_value"
 	domains_expr := ""
 	params := pgx.NamedArgs{
 		"q":            strings.ToLower(strings.TrimSpace(q)),
@@ -428,18 +430,22 @@ func (p *Cupboard) QuerySources(ctx context.Context, q string, domains []string,
 	}
 	if page.Cursor != nil {
 		params["cursor_value"] = page.Cursor.TextKey
+		if page.Cursor.TextKey != "" && page.Cursor.ID != uuid.Nil {
+			cursor_expr = "(base_url, id) > (@cursor_value, @cursor_id)"
+			params["cursor_id"] = page.Cursor.ID
+		}
 	}
 	if len(domains) > 0 {
 		domains_expr = "AND domain_name = ANY(@domains)"
 		params["domains"] = domains
 	}
 
-	rows, err := fetchAll[Source](ctx, p.db, fmt.Sprintf(expr_fmt, domains_expr), params)
+	rows, err := fetchAll[Source](ctx, p.db, fmt.Sprintf(expr_fmt, cursor_expr, domains_expr), params)
 	if err != nil {
 		return Page[Source]{}, err
 	}
 	return finalizePage(rows, page.Limit, func(source Source) *Cursor {
-		return &Cursor{Version: _CURSOR_VERSION, TextKey: source.BaseURL}
+		return &Cursor{Version: _CURSOR_VERSION, TextKey: source.BaseURL, ID: source.ID}
 	}), nil
 }
 
