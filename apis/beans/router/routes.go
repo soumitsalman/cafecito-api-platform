@@ -58,6 +58,8 @@ type Configuration struct {
 	Embedder     embedding.Embedder
 	APIKeys      map[string]string
 	SearchEngine *search.SearchEngine
+	search_slots chan struct{}
+	search_cache *utils.ResponseCache
 }
 
 type beanCollectionParams interface {
@@ -235,7 +237,11 @@ func NewRouter(db *db.PGSack, embedder embedding.Embedder, api_keys map[string]s
 	protected.Use(config.apiKeyMiddleware)
 
 	// GENERIC SEARCH routes
-	protected.GET("/search", responseCache.Wrap(config.search))
+	if limit := search_engine.MaxInFlight(); limit > 0 {
+		config.search_slots = make(chan struct{}, limit)
+	}
+	config.search_cache = responseCache
+	protected.GET("/search", config.search)
 	// protected.GET("/:content_type/search", responseCache.Wrap(config.searchByContentType))
 
 	// TAGS discovery routes
@@ -316,10 +322,19 @@ func requestLogger(c *gin.Context) {
 	}
 	evt.Str("module", "ROUTER").Str("method", c.Request.Method).
 		Str("path", c.Request.URL.Path).
-		Interface("query", c.Request.URL.Query()).
 		Int("status", status).
 		Float64("latency", time.Since(start).Seconds())
 
+	if c.Request.URL.Path == "/search" {
+		if outcome := c.GetString("search_outcome"); outcome != "" {
+			evt.Str("outcome", outcome)
+		}
+		if count, ok := c.Get("search_count"); ok {
+			evt.Interface("num_results", count)
+		}
+	} else {
+		evt.Interface("query", c.Request.URL.Query())
+	}
 	if len(c.Errors) > 0 {
 		evt.Str("error", c.Errors.String())
 	}

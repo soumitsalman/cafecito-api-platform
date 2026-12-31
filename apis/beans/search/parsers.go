@@ -57,7 +57,9 @@ func allStrings(value any) []string {
 	case []any:
 		items := make([]string, 0, len(v))
 		for _, item := range v {
-			items = append(items, item.(string))
+			if text, ok := item.(string); ok {
+				items = append(items, text)
+			}
 		}
 		return items
 	}

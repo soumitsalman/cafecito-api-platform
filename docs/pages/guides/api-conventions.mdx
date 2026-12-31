@@ -100,15 +100,16 @@ Missing or invalid **public** keys are rejected at the gateway with HTTP `401` (
 | `400` | Invalid or unknown query, malformed UUID or cursor, unsupported parameter | No. Fix the request. |
 | `401` | Missing or invalid public API key (gateway) | No. Create or replace the key. |
 | `404` | Detail resource does not exist | No. Do not treat empty collections as 404. |
-| `429` | Rate or monthly quota reached | Yes, after backoff. See [Pricing](/guides/pricing-limits). |
+| `429` | Rate or monthly quota reached | Wait for the relevant reset. See [Pricing](/guides/pricing-limits). |
+| `502`, `503`, `504` on Beans Search | No usable response, busy or unavailable, or timed out | Treat the result as unknown. Follow the [Search guide](/products/beans/search). |
 | `5xx` | Temporary service failure | Yes, with bounded retries. |
 
 Successful collections never use `204` for empty results.
 
 ## Retries and operational recovery
 
-1. Confirm `GET /beans/health` or `GET /espresso/health` without a key.
-2. Retry `429` and `5xx` with exponential backoff and jitter. Honor any `Retry-After` header when present.
+1. `GET /beans/health` or `GET /espresso/health` without a key checks liveness. A successful check alone cannot confirm that searches are completing.
+2. Reduce concurrency on transient failures. Honor `Retry-After` when present and use exponential backoff with jitter within an attempt and time budget. Pause on repeated failures. For an exhausted monthly allowance, wait for renewal.
 3. Do not retry `400`, `401`, or `404` with the same request.
 4. If a cursor is rejected (`400`), restart the collection from the first page with the same filters.
 5. If a response format is unsupported, fall back to JSON (`response_type=json` or omit the parameter).

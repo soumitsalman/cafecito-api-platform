@@ -1675,7 +1675,7 @@ const docTemplate = `{
                         "BackendAPIKey": []
                     }
                 ],
-                "description": "General public-information search for applications. Returns one batch of URL-identified records with available text and metadata. The content field is omitted by default; set full_content=true to request available source text. Domain, date, language, and region support varies. Entities help express query intent. No content-type filter or cursor continuation is provided; pagination.next_cursor is always null.",
+                "description": "General public-information search for applications. Returns one batch of URL-identified records with available text and metadata. The content field is omitted by default; set full_content=true to request available source text. Domain, date, language, and region support varies. Entities help express query intent. No content-type filter or cursor continuation is provided; pagination.next_cursor is always null. An empty batch indicates a completed search. If coverage was interrupted, a nonempty batch includes meta.partial=true.",
                 "produces": [
                     "application/json"
                 ],
@@ -1785,6 +1785,30 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Service unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/router.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "No usable search response",
+                        "schema": {
+                            "$ref": "#/definitions/router.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Search busy or unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/router.ErrorResponse"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "string",
+                                "description": "Minimum wait in seconds when busy"
+                            }
+                        }
+                    },
+                    "504": {
+                        "description": "Search deadline exceeded",
                         "schema": {
                             "$ref": "#/definitions/router.ErrorResponse"
                         }
@@ -2965,10 +2989,23 @@ const docTemplate = `{
                     }
                 },
                 "meta": {
-                    "$ref": "#/definitions/router.ResponseMeta"
+                    "$ref": "#/definitions/router.SearchMeta"
                 },
                 "pagination": {
                     "$ref": "#/definitions/router.Pagination"
+                }
+            }
+        },
+        "router.SearchMeta": {
+            "type": "object",
+            "properties": {
+                "as_of": {
+                    "description": "AsOf is the UTC time this collection snapshot was produced.",
+                    "type": "string"
+                },
+                "partial": {
+                    "description": "Partial is true when useful records are available but coverage was interrupted.",
+                    "type": "boolean"
                 }
             }
         },

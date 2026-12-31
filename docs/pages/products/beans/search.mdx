@@ -24,6 +24,7 @@ const response = await fetch("https://api.cafecito.tech/beans/search?" + params,
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
 const result = await response.json();
+if (result.meta.partial) console.warn("Search coverage was incomplete.");
 for (const item of result.data) console.log(item.title, item.url);
 ```
 
@@ -38,7 +39,10 @@ response = requests.get(
     timeout=120,
 )
 response.raise_for_status()
-for item in response.json()["data"]:
+result = response.json()
+if result["meta"].get("partial"):
+    print("Search coverage was incomplete.")
+for item in result["data"]:
     print(item["title"], item["url"])
 ```
 
@@ -89,7 +93,21 @@ Illustrative response; this is not a guaranteed live result set:
 
 Search records expose `url`, `title`, and `summary`; text can be empty when unavailable. The `content` field is omitted by default and when `full_content=false`. Set `full_content=true` to include available source text; `content` is still omitted when no text is available. Optional fields include `published_at`, `author`, `image`, `tags`, `language`, `kind`, `site_name`, and `favicon`. Unknown publication dates are omitted. Search does not return Article or Source UUIDs, a nested `source` object, or the Article field `content_type`.
 
-Use `pagination.num_results` for the number returned, not a total match count. Search always returns `pagination.next_cursor: null`; it provides one batch rather than a sequence of pages. A successful empty search returns HTTP 200 with `data: []`. Invalid required values or dates return HTTP 400; a failed search can return HTTP 500. Follow [retry guidance](/guides/api-conventions).
+`pagination.num_results` counts the records in this batch. Search always returns `pagination.next_cursor: null`.
+
+## Handle incomplete searches
+
+A completed search with no matches returns HTTP `200` with `data: []`. If coverage was interrupted but useful records were found, the HTTP `200` batch includes `meta.partial: true`. Keep that flag with the records. If your workflow requires complete coverage, defer the decision and retry within a fixed budget.
+
+| Status | What to do |
+| --- | --- |
+| `400` | Correct the required values or dates. |
+| `429` | Check the rate limit or monthly allowance and wait until requests are allowed again. |
+| `502` | Search received no usable answer. Mark this attempt as failed. |
+| `503` | Search is busy or unavailable. Reduce concurrency and honor `Retry-After` when present. |
+| `504` | Search ran out of time. Record the attempt as incomplete. |
+
+A timeout, malformed response or server error, including HTTP `500`, leaves the result unknown. Never turn one into a no-match result. Use [bounded retries with jitter](/guides/api-conventions).
 
 ## Choose search or an Article feed
 

@@ -83,8 +83,8 @@ Internal persistence and retrieval details stay in each service `db/` package an
 
 ## Backend response cache
 
-Beans and Espresso use `gin-contrib/cache` v1.4.4 directly for their public data
-GET handlers: `CachePage` captures/replays responses and the library's persistence
+Except for Beans general search (below), both services use `gin-contrib/cache` v1.4.4 for public data
+GET handlers. `CachePage` captures/replays responses and the library's persistence
 stores handle storage and expiry. Authentication runs before caching. Health,
 Swagger, and `/preview` are excluded. Espresso retains its existing router constructor. Beans NewRouter takes a concrete SearchEngine as its fourth argument; the optional following argument is a shared.ResponseCache wrapper.
 
@@ -94,7 +94,9 @@ Swagger, and `/preview` are excluded. Espresso retains its existing router const
 | `RESPONSE_CACHE_PATH` | blank | `redis://` or `rediss://` connection string; absent/blank selects in-memory storage |
 | `RESPONSE_CACHE_TTL` | `10m` | Positive Go duration such as `30s`, `10m`, or `1h`, applied to every cached route |
 
-The shared initializer is `shared.NewResponseCache()`. Its wrapper holds
+**Search exception.** After authentication, validation and admission, `GET /search` uses a new `beans:search:v2` namespace, so entries from the previous wrapper cannot replay. A hit skips only the provider and journal work. Only complete, nonempty batches of up to 64 KiB are stored, as one JSON document. Larger valid responses are served intact. The cache uses 512 slots with the full URI digest verified on read. Slot collisions evict entries. The in-memory payload ceiling for Search is 32 MiB plus digests, serialization and store overhead. Redis uses one short-lived connection per operation, a 100 ms I/O timeout within the request budget and atomic replacement with expiry. Cache failure falls through to search. Validate Redis connection churn and hit rate before rollout.
+
+The following shared-wrapper behavior applies to the remaining routes. The shared initializer is `shared.NewResponseCache()`. Its wrapper holds
 the selected store, path, and TTL; `Wrap(handler)` delegates to `CachePage` using
 that initialized configuration. Missing/blank TTL uses ten minutes. Invalid,
 zero, or negative TTL fails initialization when caching is enabled. Disabled
@@ -158,7 +160,7 @@ record's validation section for the precise limits.
 
 ## Beans Search
 
-Search runs inside the existing Beans HTTP process. `beans/search/engine.go` owns selection; `adapters/` contains Exa, Jina, and Tavily clients; `journal/` contains processing and analytics writers. Tests belong in `beans/tests/`. There is no standalone Search CLI or nested module.
+Search runs inside the existing Beans HTTP process. `beans/search/engine.go` owns selection. The same package contains the Exa, Jina and Tavily clients and the processing and analytics writers. Tests belong in `beans/tests/`. There is no standalone Search CLI or nested module.
 
 | Backend route | Public route | Purpose |
 |---|---|---|
@@ -169,7 +171,7 @@ Search runs inside the existing Beans HTTP process. `beans/search/engine.go` own
 
 ### Search parameters and response
 
-General search binds `q`, `limit`, `from`, `to`, `include_domains`, `exclude_domains`, `language`, `regions`, and `entities`. Send limit explicitly from 1 to 100; the current binding rejects an omitted limit. Lists use CSV. Entity terms enrich query intent rather than filtering entities strictly. The router dispatches general search to SearchEngine; the former type-based router dispatch and typed search routes are inactive.
+General search binds `q`, `limit`, `full_content`, `from`, `to`, `include_domains`, `exclude_domains`, `language`, `regions`, and `entities`. Send limit explicitly from 1 to 100; the current binding rejects an omitted limit. Lists use CSV. Entity terms enrich query intent rather than filtering entities strictly. The router dispatches general search to SearchEngine; the former type-based router dispatch and typed search routes are inactive.
 
 ```text
 GET /search?q=energy&include_domains=example.com&limit=5
@@ -180,19 +182,25 @@ Search items use url, title, summary, content, and available published_at, autho
 
 ### Selection and limitations
 
-SearchEngine tries configured providers and returns a successful batch according to its selection policy. Results are not pooled into an exhaustive dataset. Domain, date, language, and region support vary; no strict cross-provider metadata matching is promised. For content types, tags, and other indexed filters, use Article feeds. See [the search guide](../docs/pages/products/beans/search.mdx) and [Beans FAQ](../docs/pages/products/beans/faq.mdx).
+SearchEngine preserves configured provider order (Exa, Jina, Tavily) and rank within each provider. The earliest occurrence of each exact URL wins, up to `limit`. The HTTP response omits `content` unless `full_content=true` and source text is available. A valid, completed zero-match search returns `200` with `data: []`. An interrupted search with usable records sets `meta.partial=true`. With no usable batch, invalid upstream responses yield `502`, unavailability or saturation `503` and timeout `504`. The request deadline supersedes incomplete work. The gateway handles caller quota (`429`). Busy responses include `Retry-After`. Empty, partial and failed responses use `Cache-Control: no-store`.
+
+Results are not pooled into an exhaustive dataset. Domain, date, language, and region support vary; no strict cross-provider metadata matching is promised. For content types, tags, and other indexed filters, use Article feeds. See [the search guide](../docs/pages/products/beans/search.mdx) and [Beans FAQ](../docs/pages/products/beans/faq.mdx).
 
 ### Configuration and journal lifecycle
 
 | Variable | Behavior |
 |---|---|
 | `EXA_API_KEY`, `JINA_API_KEY`, `TAVILY_API_KEY` | Enable the corresponding optional provider |
-| `INDEXING_CACHE_CONNECTION_STRING` | Enable the processing journal |
-| `ANALYTICS_CACHE_LOCAL_DIR` | Enable local Vortex query/result files |
+| `INDEXING_JOURNAL_CONNECTION_STRING` | Enable the processing journal |
+| `ANALYTICS_JOURNAL_LOCAL_DIR` | Enable local Vortex query/result files |
+| `SEARCH_MAX_IN_FLIGHT` | Optional general search slots per process (1 to 1024). Reject immediately when all slots or journal reservations are in use. |
+| `SEARCH_BUDGET` | Optional positive Go duration, at most 9s within the HTTP drain window. Cache operations and providers share the earlier of this deadline and the caller’s. |
+
+These process limits are disabled unless set. Choose them using measured latency, payload sizes, instance counts, provider quotas, retry volume and memory. Keep room for a response write (up to a further 500 ms when a deadline is present). The existing one-minute provider timeout and retry policy remain in place. Rejecting or timing out a request does not guarantee a remote provider has stopped working.
 
 Only configured, successfully initialized providers are registered. General search needs a usable search provider. Article feeds remain a separate indexed retrieval capability.
 
-Processing and analytics journals are write-only. Their methods are synchronous; the engine invokes them asynchronously with copied inputs and a background context bounded to five minutes, logs errors, and drains journal writes after HTTP handlers finish before closing resources. Both writers receive each successful provider attempt, including empty or unselected batches; analytics rows represent attempts rather than HTTP request totals. Processing rows retain state `raw`. Analytics writes local Vortex files and rotates after 1024 rows are exceeded. S3 upload, analytics embeddings, duration, and cost capture remain unimplemented. SearchEngine has no mutex. Its WaitGroup drains journal writes; Close is called once after all HTTP handlers drain, and must not run concurrently with Search. The analytics journal retains its mutex. The existing HTTP response cache remains separate; hits skip search attempts and their analytics writes.
+Processing and analytics journals are write-only. When `SEARCH_MAX_IN_FLIGHT` is set the engine reserves up to one journal job per configured provider before dispatch, with at most the slot count times provider count outstanding. It invokes synchronous writers with copied inputs and a detached five-minute context, logs errors and drains before closing resources. A local file operation already in progress cannot be interrupted. Both writers receive each successful provider attempt, including empty or unselected batches. Rows missing a URL are excluded. Analytics rows represent attempts rather than HTTP request totals. Processing rows retain state `raw`. Analytics writes local Vortex files and rotates after 1024 rows are exceeded. S3 upload, analytics embeddings, duration, and cost capture remain unimplemented. SearchEngine has no mutex. Its WaitGroup drains journal writes; Close is called once after all HTTP handlers drain, and must not run concurrently with Search. The analytics journal retains its mutex. The existing HTTP response cache remains separate; hits skip search attempts and their analytics writes.
 
 
 

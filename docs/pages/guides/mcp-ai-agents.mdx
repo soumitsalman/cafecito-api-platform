@@ -80,7 +80,7 @@ Exported tools are exactly the `operationId` values listed on `/beans/mcp`. `hea
 | `getStory` | `GET /beans/stories/{id}` | What is this Story, including member-Article path metadata? |
 | `listStoryArticles` | `GET /beans/stories/{id}/articles` | Which member Articles belong to this Story? |
 
-Precision depends on each tool’s supported controls; semantic matching is imperfect. Coverage, freshness, and field availability vary by source and record. Article feed tools accept an optional `content_type` filter. Use `getLatestNews` and `getTrendingNews` for specialized news-only feeds that automatically force `content_type=news`. General search requires `q` and an explicit `limit`. Its `content` field is omitted by default (`full_content=false`); pass `full_content=true` to request available source text. The field remains omitted when text is unavailable. Content-type filtering belongs to Article feeds. See the [search guide](/products/beans/search).
+Precision depends on each tool’s supported controls; semantic matching is imperfect. Coverage, freshness, and field availability vary by source and record. Article feed tools accept an optional `content_type` filter. Use `getLatestNews` and `getTrendingNews` for specialized news-only feeds that automatically force `content_type=news`. General search requires `q` and an explicit `limit`. For `searchContent`, preserve `meta.partial` when present and treat a tool failure as unknown coverage. Its `content` field is omitted by default (`full_content=false`); pass `full_content=true` to request available source text. The field remains omitted when text is unavailable. Content-type filtering belongs to Article feeds. See the [search guide](/products/beans/search).
 
 ### Beans tool sequencing
 

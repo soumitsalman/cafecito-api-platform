@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -54,10 +54,11 @@ type JinaResult struct {
 }
 
 type jinaSearchResponse struct {
-	Code   int          `json:"code"`
-	Status int          `json:"status"`
-	Data   []JinaResult `json:"data"`
-	Meta   JinaUsage    `json:"meta"`
+	Error  *json.RawMessage `json:"error"`
+	Code   int              `json:"code"`
+	Status int              `json:"status"`
+	Data   []JinaResult     `json:"data"`
+	Meta   JinaUsage        `json:"meta"`
 }
 
 func NewJinaClient(api_key string) *JinaClient {
@@ -66,11 +67,7 @@ func NewJinaClient(api_key string) *JinaClient {
 		return nil
 	}
 	return &JinaClient{
-		client: resty.New().
-			SetTimeout(SEARCH_TIMEOUT).
-			SetRetryCount(RETRY_COUNT).
-			SetRetryWaitTime(RETRY_DELAY).
-			SetHeader("User-Agent", USER_AGENT).
+		client: newProviderClient().
 			SetBaseURL(JINA_BASE_URL).
 			SetHeader("Authorization", "Bearer "+api_key).
 			SetHeader("Accept", "application/json"),
@@ -115,10 +112,22 @@ func (c *JinaClient) Search(ctx context.Context, params SearchParams) ([]SearchR
 		SetResult(&body).
 		Get("/" + url.PathEscape(params.Query))
 	if err != nil {
-		return nil, err
+		return nil, classifyFailure(err)
 	}
-	if resp.IsStatusFailure() {
-		return nil, fmt.Errorf("jina search: HTTP %d: %s", resp.StatusCode(), resp.String())
+	if resp.StatusCode() != 200 {
+		return nil, providerError(resp.StatusCode())
+	}
+	if body.Code != 0 && body.Code != 200 {
+		return nil, providerError(body.Code)
+	}
+	if body.Status >= 400 && body.Status < 600 {
+		return nil, providerError(body.Status)
+	}
+	if body.Status >= 40000 && body.Status < 60000 {
+		return nil, providerError(body.Status / 100)
+	}
+	if body.Error != nil || body.Data == nil {
+		return nil, ErrBadGateway
 	}
 	return datautils.Transform(body.Data, (*JinaResult).ToSearchResult), nil
 }

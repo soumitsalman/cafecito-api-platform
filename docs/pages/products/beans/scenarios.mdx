@@ -8,7 +8,7 @@ Use the Beans Search API to find public source material for the job your applica
 
 ## Retrieve source material for a research assistant
 
-Call `/beans/search` with `q` and an explicit `limit`. Use available text to ground the response and preserve canonical URLs for citations. Handle missing dates and empty text; an empty result is valid. Search has no continuation or Article UUIDs. See the [search integration guide](/products/beans/search) for curl, JavaScript, and Python examples.
+Call `/beans/search` with `q` and an explicit `limit`. Use available text to ground the response and preserve canonical URLs for citations. Handle missing dates and empty text. Only a completed search can establish that no results were returned. Preserve `meta.partial` when present. Search has no continuation or Article UUIDs. See the [search integration guide](/products/beans/search) for curl, JavaScript, and Python examples.
 
 ## Refresh a company or sector view
 
